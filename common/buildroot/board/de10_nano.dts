@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The DE10-Nano with the FPGA design of 05_hps_led. The board itself is the
+ * DE0-Nano-SoC of the kernel: the HPS side of the two boards is the same.
+ */
+#include "intel/socfpga/socfpga_cyclone5_de0_nano_soc.dts"
+
+/* The lightweight bridge: the ARM cores see its address 0 at 0xFF200000. */
+&fpga_bridge0 {
+	status = "okay";
+};
+
+&{/soc/base_fpga_region} {
+	ranges;
+	firmware-name = "de10_nano.rbf";
+	fpga-bridges = <&fpga_bridge0>;
+
+	/* The led_controller core, for programs that use it as /dev/uio0. */
+	leds: led-controller@ff200000 {
+		compatible = "generic-uio";
+		reg = <0xff200000 0x1000>;
+	};
+};

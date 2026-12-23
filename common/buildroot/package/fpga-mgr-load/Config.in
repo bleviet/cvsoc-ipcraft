@@ -1,0 +1,7 @@
+config BR2_PACKAGE_FPGA_MGR_LOAD
+	bool "fpga-mgr-load"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Kernel module fpga_load: loads /lib/firmware/de10_nano.rbf into the
+	  FPGA and opens the bridges between the HPS and the FPGA. S30fpga_load
+	  uses it at boot.
