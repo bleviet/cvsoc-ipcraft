@@ -38,6 +38,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from board_link import BoardLink
+
 HERE = Path(__file__).resolve().parent
 LABEL = "cvsoc-ipcraft.workbench"
 MAX_LOG_LINES = 5000  # sent to the browser at most; the file has everything
@@ -158,6 +160,31 @@ def clean_env(**extra):
            if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "MAKE_TERMOUT", "MAKE_TERMERR")}
     env.update(extra)
     return env
+
+
+# All programs of a container but jtagd, which the others still need to finish.
+INTERRUPT_ALL = """for p in /proc/[0-9]*; do
+  [ "$(cat $p/comm)" = jtagd ] || [ ${p#/proc/} = $$ ] || kill -INT ${p#/proc/}
+done 2>/dev/null"""
+
+
+def kill_containers(run_id):
+    """Stopping the docker client does not stop its container."""
+    running = ["docker", "ps", "-q", "--filter", f"label={LABEL}={run_id}"]
+    code, out = run_quiet(running)
+    if code != 0 or not out.split():
+        return
+    # Like Ctrl+C first. After SIGTERM or SIGKILL in the middle of a JTAG
+    # transfer, the USB-Blaster does not answer for half a minute.
+    for script in (INTERRUPT_ALL, "kill -TERM -1"):
+        for container in out.split():
+            run_quiet(["docker", "exec", container, "sh", "-c", script], timeout=5)
+        for _ in range(10):
+            code, out = run_quiet(running)
+            if code != 0 or not out.split():
+                return
+            time.sleep(0.2)
+    run_quiet(["docker", "kill", *out.split()])
 
 
 class StepError(Exception):
@@ -524,15 +551,16 @@ class Job:
             pass
 
     def kill_containers(self):
-        """Stopping the docker client does not stop its container."""
-        code, out = run_quiet(["docker", "ps", "-q", "--filter", f"label={LABEL}={self.id}"])
-        if code == 0 and out.split():
-            run_quiet(["docker", "kill", *out.split()])
+        kill_containers(self.id)
 
     def stop(self):
         self.stopping = True
-        self.signal_group(signal.SIGTERM)
-        self.kill_containers()
+        self.kill_containers()  # first, so that they can finish a JTAG transfer
+        self.signal_group(signal.SIGINT)
+        try:
+            self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            self.signal_group(signal.SIGTERM)
         try:
             self.proc.wait(timeout=8)
         except subprocess.TimeoutExpired:
@@ -553,6 +581,8 @@ class Workbench:
         self.inputs_file = self.state_dir / "inputs.json"
         self.inputs = self._load_inputs()
         self.runs = self._load()
+        self.board = BoardLink(self._board_command, lambda: kill_containers("board"),
+                               lambda: clean_env(DOCKER_RUN_ARGS=f"--label {LABEL}=board"))
 
     # progress file
 
@@ -780,6 +810,38 @@ class Workbench:
                 pages[page_id] = {"phase": page["phase"], "checks": page["checks"], "steps": steps}
             return {"checks": self.checks.items, "pages": pages}
 
+    # the board
+
+    def _board_command(self):
+        """Read the board with the Quartus version that programmed it last: the
+        USB-Blaster restarts when another version uses it."""
+        loads = [(self.runs[key].get("finished", 0), step["dir"]) for page_id, page in self.pages.items()
+                 for step in page["steps"] if step.get("target") == PROGRAM
+                 and (key := f"{page_id}#{step['id']}") in self.runs]
+        argv = ["make", "-s", "-C", max(loads)[1] if loads else "00_led_blinking", "board-link"]
+        if self.checks.busid:
+            argv.append(f"USBIPD_BUSID={self.checks.busid}")
+        return argv, self.repo
+
+    def board_connect(self, on):
+        with self.lock:
+            if self.closing:
+                raise StepError("The workbench is closing.")
+            if not on:
+                return self.board.disconnect()
+            user = next((job for job in self.jobs.values() if "jtag" in job.step.get("locks", [])), None)
+            if user:
+                self.board.pause(user.step["title"])
+            self.board.connect()
+            if user:
+                self.board.pause(user.step["title"])  # shows why it has to wait
+
+    def board_press(self, mask):
+        if isinstance(mask, bool) or not isinstance(mask, int) or not 0 <= mask <= 3:
+            raise StepError("Unknown button.")
+        if not self.board.press(mask):
+            raise StepError("The design in the FPGA has no virtual buttons.")
+
     # actions
 
     def _log_path(self, page_id, step):
@@ -801,6 +863,8 @@ class Workbench:
             job = Job(key, step, self.command(step), self.repo, self._log_path(page_id, step))
             previous = self.runs.get(key, {})
             fingerprint = self._fingerprint(step)
+            if "jtag" in step.get("locks", []):
+                self.board.pause(step["title"])
             job.start()
             self.jobs[key] = job
             self.runs[key] = {"result": "running", "started": job.started, "last_duration": previous.get("last_duration")}
@@ -843,6 +907,8 @@ class Workbench:
             self.runs[job.key] = run
             del self.jobs[job.key]
             self._save()
+            if not any("jtag" in other.step.get("locks", []) for other in self.jobs.values()):
+                self.board.resume()
 
     def stop(self, page_id, step_id):
         with self.lock:
@@ -906,6 +972,7 @@ class Workbench:
         with self.lock:
             self.closing = True
             jobs = list(self.jobs.values())
+        self.board.close()
         threads = [threading.Thread(target=job.stop) for job in jobs]
         for t in threads:
             t.start()
@@ -952,6 +1019,28 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def board_events(self, board):
+        """Send every change of the board as it happens (server-sent events)."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        board.watch(True)
+        try:
+            view = board.view()
+            while not self.server.bench.closing:
+                # The empty comment finds out whether the page is still there.
+                self.wfile.write(f"data: {json.dumps(view)}\n\n".encode() if view else b":\n\n")
+                self.wfile.flush()
+                number = view["number"] if view else number
+                view = board.wait(number, timeout=5)
+        except OSError:
+            pass  # the page was closed
+        finally:
+            board.watch(False)
+
     @property
     def cookie_name(self):
         return f"workbench_{self.server.server_port}"
@@ -996,6 +1085,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if url.path == "/api/state":
                 return self.reply(bench.view())
+            if url.path == "/api/board/events":
+                return self.board_events(bench.board)
             if url.path == "/api/log":
                 return self.reply(bench.log(query.get("page"), query.get("step"), int(query.get("from", 0))))
             if url.path == "/api/log.txt":
@@ -1040,6 +1131,12 @@ class Handler(SimpleHTTPRequestHandler):
                 bench.send(page, step)
             elif self.path == "/api/input":
                 bench.set_input(data.get("name"), data.get("value"))
+            elif self.path == "/api/board" and isinstance(data.get("on"), bool):
+                bench.board_connect(data["on"])
+                return self.reply(bench.board.view())
+            elif self.path == "/api/board/press":
+                bench.board_press(data.get("mask"))
+                return self.reply({})
             elif self.path == "/api/check":
                 bench.checks.refresh(max_age=2)
             else:

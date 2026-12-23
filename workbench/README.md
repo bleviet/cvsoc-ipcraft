@@ -23,7 +23,9 @@ your setup" on its page.
 
 - **Writing an SD card.** It erases a disk, so the card only shows the command to copy.
 - **Commands with `sudo`,** and everything you type on the board itself.
-- **Looking at the LEDs and pressing the buttons.** The card asks what you see.
+- **Looking at the LEDs and pressing the buttons.** The card asks what you see. If you click
+  **Connect to your board** under the 3D board, you can do both on the screen
+  ([how](../docs/explanation_live_view.md)).
 
 ## What the states mean
 
@@ -38,6 +40,8 @@ your setup" on its page.
   task is always `make -C <dir> <target>`, the command the card shows.
 - `steps/*.json` defines the tasks of a tutorial. `<!-- run: id -->` in its
   Markdown says where the card goes.
+- `board_link.py` runs `make board-link` while a page shows the live board, and pauses it for tasks that
+  need the USB-Blaster. `board_link.tcl` reads the pins and presses the virtual buttons.
 - `../docs-site` builds the pages; see its README.
 - `.state/` holds the progress and the last log of each task. Delete it to start over.
 
@@ -61,6 +65,7 @@ passes what you type to its program, for example GDB.
    - For the whole page, `checks`: what "Check your setup" looks at (the methods of `Checks` in `server.py`).
    - `usb`: pass the bus ID of the USB-Blaster to `make`.
 2. Put `<!-- run: id -->` on its own line under the command in the Markdown.
-3. `make -C workbench test site`
+3. Say in `../docs-site/src/board/scenes.ts` what the 3D board shows at each step.
+4. `make -C workbench test site`
 
 The target must fail when its tool fails: no `|| true` at the end of a recipe.

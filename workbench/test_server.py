@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import server
@@ -48,6 +49,24 @@ program-sof download-elf:
 	@echo done
 send:
 \t@echo "to=[$(HOST)] val=[$(VAL)] fixed=[$(MODE)]"
+board-link:
+	@python3 board.py
+uses-usb:
+	@test ! -e usb && echo "the USB-Blaster is free"
+"""
+
+# Stands in for workbench/board_link.tcl: a press lights the LED of its button.
+BOARD = """\
+import pathlib, sys
+if pathlib.Path("unplugged").exists():
+    sys.exit("Error: no DE10-Nano on the JTAG chain.")
+usb = pathlib.Path("usb")
+usb.touch()
+print("@ buttons 1\\n@ pins 1 10100000 10 0001", flush=True)
+for line in sys.stdin:
+    mask = int(line.split()[1])
+    print(f"@ pins 1 {mask & 1}{mask >> 1}000000 11 0000", flush=True)
+usb.unlink()
 """
 
 STEPS = {
@@ -80,6 +99,7 @@ STEPS = {
         {"id": "seen", "kind": "confirm", "title": "Seen", "needs": ["load"], "question": "On?", "if_no": "Again."},
         {"id": "program-q", "title": "Program Q", "dir": "q", "target": "program-sof"},
         {"id": "load-q", "title": "Load Q", "dir": "q", "target": "download-elf"},
+        {"id": "uses-usb", "title": "Uses USB", "dir": "p", "target": "uses-usb", "locks": ["jtag"]},
         {"id": "by-hand", "kind": "manual", "title": "By hand", "commands": ["sudo dd"]},
     ],
 }
@@ -106,6 +126,7 @@ class Base(unittest.TestCase):
         (self.repo / "steps").mkdir()
         (self.repo / "p/Makefile").write_text(MAKEFILE)
         (self.repo / "q/Makefile").write_text(MAKEFILE)
+        (self.repo / "p/board.py").write_text(BOARD)
         self.source = self.repo / "p/in.txt"
         self.source.write_text("one")
         (self.repo / "steps/one.json").write_text(json.dumps(STEPS))
@@ -387,6 +408,73 @@ class FiguresTest(Base):
         self.assertEqual(self.bench._figures({"reports": "p/r"}, since=time.time() + 5), [])
 
 
+class BoardTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.do("program")  # the link starts in the folder of the design on the board
+        self.board = self.bench.board
+
+    def until(self, **expected):
+        end = time.time() + 10
+        while time.time() < end:
+            view = self.board.view()
+            if expected.items() <= view.items():
+                return view
+            self.board.wait(view["number"], 0.2)
+        self.fail(f"{self.board.view()} never had {expected}")
+
+    def test_pins_and_buttons(self):
+        with self.assertRaises(server.StepError):
+            self.bench.board_press(1)  # not connected
+        self.bench.board_connect(True)
+        self.until(state="on", configured=True, leds=0b101, keys=[False, True],
+                   switches=[False, False, False, True], buttons=True)
+        self.bench.board_press(2)
+        self.until(leds=2)
+        self.bench.board_press(0)
+        self.until(leds=0)
+        for wrong in (4, -1, True, "1", None):
+            with self.assertRaises(server.StepError):
+                self.bench.board_press(wrong)
+        self.bench.board_connect(False)
+        self.assertEqual(self.board.view()["state"], "off")
+        self.assertFalse((self.repo / "p/usb").exists())
+
+    def test_a_forgotten_press_ends(self):
+        self.bench.board_connect(True)
+        self.until(state="on")
+        with unittest.mock.patch("board_link.HOLD_TIME", 0.1):
+            self.bench.board_press(1)
+        self.until(leds=1)
+        self.until(leds=0)
+
+    def test_makes_room_for_a_step(self):
+        self.bench.board_connect(True)
+        self.until(state="on")
+        self.assertEqual(self.do("uses-usb")["status"], "passed")
+        self.until(state="on")
+
+    def test_waits_for_a_running_step(self):
+        step = self.bench.step("t/one", "service")
+        step["locks"] = ["jtag"]
+        self.bench.run("t/one", "service")
+        self.bench.board_connect(True)
+        self.assertEqual({"paused", "Server"}, {self.board.view()[k] for k in ("state", "message")})
+        self.bench.stop("t/one", "service")
+        self.until(state="on")
+
+    def test_no_board(self):
+        (self.repo / "p/unplugged").touch()
+        self.bench.board_connect(True)
+        self.until(state="error", message="Error: no DE10-Nano on the JTAG chain.")
+
+    def test_ends_when_nobody_looks(self):
+        with unittest.mock.patch("board_link.IDLE_TIME", 0.5):
+            self.bench.board_connect(True)
+            self.until(state="on")
+            self.until(state="off")
+
+
 class HttpTest(Base):
     def setUp(self):
         super().setUp()
@@ -431,6 +519,22 @@ class HttpTest(Base):
         status, body, _ = self.ask("GET", "/api/log?page=t/one&step=build&from=1")
         self.assertEqual((status, json.loads(body)["from"]), (200, 1))
         self.assertEqual(self.ask("GET", "/api/log.txt?page=t/one&step=build")[0], 200)
+
+    def test_board_events(self):
+        self.do("program")
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/api/board/events", headers={"Host": self.host, "Cookie": self.cookie})
+        events = conn.getresponse()
+        self.assertEqual(json.loads(events.readline()[6:])["state"], "off")
+        self.assertEqual(self.ask("POST", "/api/board", '{"on": true}')[0], 200)
+        while True:
+            line = events.readline()
+            if line.startswith(b"data: ") and json.loads(line[6:])["state"] == "on":
+                break
+        self.assertEqual(self.ask("POST", "/api/board/press", '{"mask": 1}')[0], 200)
+        self.assertEqual(self.ask("POST", "/api/board/press", '{"mask": 9}')[0], 409)
+        self.assertEqual(self.ask("GET", "/api/board/events", Cookie=None)[0], 401)
 
     def test_refused(self):
         body = '{"page": "t/one", "step": "build"}'
