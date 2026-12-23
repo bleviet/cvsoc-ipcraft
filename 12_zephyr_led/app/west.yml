@@ -1,0 +1,19 @@
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      # A fixed commit, because the main branch changes every day. It fits
+      # Zephyr SDK 1.0.x.
+      revision: 21c3c749db7548a5811bfdeab5c8cb96ad87fae7
+      # Of the many modules of Zephyr only the one for ARM processors
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+
+  self:
+    path: app

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Receives updates on TCP port 8090.
+NAME=ota_daemon
+COMMAND="python3 /usr/bin/ota_daemon.py --port 8090"
+. /usr/lib/service.sh

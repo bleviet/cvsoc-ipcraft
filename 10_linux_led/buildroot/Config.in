@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_LINUX_LED_PATH/package/fpga-led/Config.in"

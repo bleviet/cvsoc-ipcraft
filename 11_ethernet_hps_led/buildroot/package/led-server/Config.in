@@ -1,0 +1,6 @@
+config BR2_PACKAGE_LED_SERVER
+	bool "led-server"
+	help
+	  Set and read the LEDs of the FPGA over the network: led_server with
+	  2-byte packets on UDP port 5005, led_server_pb with Protocol Buffers
+	  on port 5006.

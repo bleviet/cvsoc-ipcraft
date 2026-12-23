@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_ETHERNET_LED_PATH/package/led-server/Config.in"

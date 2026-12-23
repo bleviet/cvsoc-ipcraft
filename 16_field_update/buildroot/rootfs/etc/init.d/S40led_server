@@ -1,0 +1,5 @@
+#!/bin/sh
+# The led_server of the active slot.
+NAME=led_server
+COMMAND="/opt/firmware/active/led_server --port 5005"
+. /usr/lib/service.sh

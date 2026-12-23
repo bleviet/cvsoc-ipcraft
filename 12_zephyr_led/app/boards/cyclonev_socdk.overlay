@@ -1,0 +1,35 @@
+/*
+ * What the DE10-Nano adds to Zephyr's board "cyclonev_socdk", which has the same
+ * chip family: the LED core in the FPGA and the button of the HPS.
+ */
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		sw0 = &hps_key;
+	};
+
+	buttons {
+		compatible = "gpio-keys";
+
+		/* HPS_KEY is pin HPS_GPIO54. The second GPIO block starts at 29. */
+		hps_key: hps_key {
+			label = "HPS_KEY";
+			gpios = <&gpio1 25 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	soc {
+		/* IPCraft core ip/led_controller, at the start of the lightweight
+		 * bridge. "syscon" is the binding for plain registers. */
+		leds: led-controller@ff200000 {
+			compatible = "syscon";
+			reg = <0xff200000 0x1000>;
+			reg-io-width = <4>;
+		};
+	};
+};
+
+&gpio1 {
+	status = "okay";
+};

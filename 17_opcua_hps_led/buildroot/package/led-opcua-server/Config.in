@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LED_OPCUA_SERVER
+	bool "led-opcua-server"
+	help
+	  The LEDs of the FPGA as an OPC UA server (TCP port 4840) that also
+	  sends their state as PubSub messages (UDP port 4841).

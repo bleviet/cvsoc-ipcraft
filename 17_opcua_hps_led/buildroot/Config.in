@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_OPCUA_LED_PATH/package/led-opcua-server/Config.in"

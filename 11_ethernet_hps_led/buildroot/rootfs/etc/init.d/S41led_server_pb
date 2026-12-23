@@ -1,0 +1,4 @@
+#!/bin/sh
+NAME=led_server_pb
+COMMAND="led_server_pb --port 5006"
+. /usr/lib/service.sh

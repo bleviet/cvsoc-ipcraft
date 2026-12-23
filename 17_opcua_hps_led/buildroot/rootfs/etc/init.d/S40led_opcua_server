@@ -1,0 +1,4 @@
+#!/bin/sh
+NAME=led_opcua_server
+COMMAND="led_opcua_server --port 4840 --pubsub-port 4841"
+. /usr/lib/service.sh

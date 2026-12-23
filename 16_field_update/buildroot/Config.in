@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_FIELD_UPDATE_PATH/package/led-server/Config.in"

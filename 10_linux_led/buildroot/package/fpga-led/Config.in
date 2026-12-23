@@ -1,0 +1,5 @@
+config BR2_PACKAGE_FPGA_LED
+	bool "fpga-led"
+	help
+	  Shows patterns on the LEDs of the FPGA: fpga_led (C) and
+	  fpga_led.py (needs python3).
