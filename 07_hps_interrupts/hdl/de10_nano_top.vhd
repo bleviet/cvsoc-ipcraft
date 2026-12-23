@@ -60,13 +60,23 @@ architecture rtl of de10_nano_top is
     );
   end component hps_system;
 
+  signal button_n : std_logic_vector(1 downto 0);
+
 begin
+
+  -- The buttons, which the workbench can also press over the USB-Blaster
+  virtual_buttons_inst : entity work.virtual_buttons
+    port map (
+      clk      => fpga_clk1_50,
+      pin_n    => key,
+      button_n => button_n
+    );
 
   hps_system_inst : hps_system
     port map (
       clk_clk            => fpga_clk1_50,
       led_led            => led,
-      button_button_n    => key,
+      button_button_n    => button_n,
       memory_mem_a       => hps_ddr3_addr,
       memory_mem_ba      => hps_ddr3_ba,
       memory_mem_ck      => hps_ddr3_ck_p,

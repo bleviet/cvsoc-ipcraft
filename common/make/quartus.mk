@@ -15,7 +15,7 @@
 #   QUARTUS_PROGRAM      program the .sof (recipe)
 #   QUARTUS_PROGRAM_HPS  the same for a design with the HPS: stops the HPS first
 #   HPS_OPENOCD          OpenOCD connected to the ARM processor
-# Targets: quartus-info, jtag-chain, usb-ready, usb-linux, usb-wsl, usb-windows
+# Targets: quartus-info, jtag-chain, board-link, usb-ready, usb-linux, usb-wsl, usb-windows
 
 REPO_ROOT ?= $(realpath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 
@@ -128,7 +128,7 @@ SWTOOL_GDB = docker run --rm $(DOCKER_TTY) $(DOCKER_RUN_ARGS) --user $$(id -u):$
 # ── USB-Blaster host preparation (native Linux / WSL2) ─────────────────────
 # Host-neutral prerequisite used by all programming, download, and debug
 # targets. Native Linux needs no attach operation; WSL2 uses usbipd-win.
-.PHONY: usb-ready usb-linux usb-wsl usb-windows quartus-info jtag-chain
+.PHONY: usb-ready usb-linux usb-wsl usb-windows quartus-info jtag-chain board-link
 
 quartus-info:
 	@echo "runner=$(QUARTUS_RUNNER) version=$(QUARTUS_VERSION) image=$(DOCKER_IMAGE) home=$(QUARTUS_HOME)"
@@ -188,7 +188,8 @@ usb-windows:
 # ── JTAG_RUN: run a command that uses the USB-Blaster ─────────────────────────
 # Starts Altera's JTAG daemon, runs the command from the folder of the phase, and ends with
 # the exit status of the command. The daemon is stopped at the end, also after
-# Ctrl+C: it would keep the USB-Blaster to itself.
+# Ctrl+C: it would keep the USB-Blaster to itself. With WSL2 the next command
+# sometimes waits 30 seconds for the cable: a USB transfer was still open.
 JTAG_SESSION = trap "kill \$$(pgrep jtagd) 2>/dev/null" EXIT; trap "exit 143" INT TERM; \
                jtagd; sleep 2; $(1); exit $$?
 ifeq ($(QUARTUS_RUNNER),local)
@@ -206,10 +207,10 @@ endif
 # The first use after power-up loads the USB-Blaster's firmware, and so does the
 # first use of another Quartus version. Its USB device restarts then and WSL2
 # loses it. In that case attach it again and run the command once more.
-JTAG_RETRY = @( $(call JTAG_RUN,$(1)) ) || { status=$$?; sleep 2; \
+JTAG_RETRY = @( $(call JTAG_RUN,$(1),$(2)) ) || { status=$$?; sleep 2; \
   $(BLASTER_VISIBLE) && [ "$(IS_WSL)" = 1 ] && exit $$status; \
   echo "Trying again: the USB-Blaster restarts the first time it is used."; \
-  sleep 1; $(MAKE) --no-print-directory usb-ready && ( $(call JTAG_RUN,$(1)) ); }
+  sleep 1; $(MAKE) --no-print-directory usb-ready && ( $(call JTAG_RUN,$(1),$(2)) ); }
 
 # ── QUARTUS_PROGRAM: JTAG-program the .sof ────────────────────────────────────
 PROGRAM_SOF = quartus_pgm -m jtag -o "p;$(SOF)@$(DEVICE_INDEX)"
@@ -238,3 +239,8 @@ endef
 
 jtag-chain: usb-ready
 	$(call JTAG_RETRY,jtagconfig)
+
+# Shows what the LEDs, buttons and switches of the board do. For the live view of
+# the workbench, see workbench/board_link.tcl; Ctrl+D ends it.
+board-link: usb-ready
+	$(call JTAG_RETRY,quartus_stp -t $(QROOT)/workbench/board_link.tcl,-i)

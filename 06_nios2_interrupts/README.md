@@ -27,6 +27,13 @@ make download-elf
 
 <!-- run: observe -->
 
+You can also press them from the computer. The core `virtual_buttons` sits between the pins and
+`button_controller` ([how it works](../docs/explanation_live_view.md)):
+
+```bash
+make board-link      # shows LEDs and buttons; type "press 1", "press 0"; Ctrl+D ends it
+```
+
 ## The core
 
 ![Symbol of button_controller](../docs/images/button_controller.svg)

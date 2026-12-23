@@ -26,6 +26,7 @@
         "ip/led_controller/rtl/*.vhd",
         "ip/led_controller/altera/*_hw.tcl",
         "ip/button_controller/rtl/*.vhd",
+        "ip/virtual_buttons/rtl/*.vhd",
         "ip/button_controller/altera/*_hw.tcl"
       ],
       "outputs": ["06b_niosv_interrupts/build/de10_nano.sof"],

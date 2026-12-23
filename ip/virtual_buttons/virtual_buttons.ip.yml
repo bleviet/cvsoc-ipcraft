@@ -1,0 +1,47 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: common
+  name: virtual_buttons
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc-rtl
+description: Lets the computer press the buttons of the board over the USB-Blaster. The real buttons keep working.
+targets:
+  - quartus
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Clock of the design that uses the buttons
+
+ports:
+  - name: pin_n
+    direction: in
+    width: 2
+    description: Pins of the push buttons, low while pressed
+  - name: button_n
+    direction: out
+    width: 2
+    description: Low while the real or the virtual button is pressed
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/virtual_buttons.vhd
+        type: vhdl
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/altsource_probe.vhd
+        type: vhdl
+        managed: false
+      - path: tb/virtual_buttons_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_virtual_buttons_behavior.py
+        type: python
+        managed: false

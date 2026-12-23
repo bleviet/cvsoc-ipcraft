@@ -26,6 +26,7 @@
         "ip/led_controller/rtl/*.vhd",
         "ip/led_controller/altera/*_hw.tcl",
         "ip/button_controller/rtl/*.vhd",
+        "ip/virtual_buttons/rtl/*.vhd",
         "ip/button_controller/altera/*_hw.tcl",
         "06_nios2_interrupts/software/app/*",
         "ip/led_controller/sw/*.h",

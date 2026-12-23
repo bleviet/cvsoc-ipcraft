@@ -26,7 +26,8 @@ architecture rtl of de10_nano_top is
     );
   end component nios2_system;
 
-  signal rst : std_logic;
+  signal rst      : std_logic;
+  signal button_n : std_logic_vector(1 downto 0);
 
 begin
 
@@ -36,12 +37,20 @@ begin
       rst => rst
     );
 
+  -- The buttons, which the workbench can also press over the USB-Blaster
+  virtual_buttons_inst : entity work.virtual_buttons
+    port map (
+      clk      => fpga_clk1_50,
+      pin_n    => key,
+      button_n => button_n
+    );
+
   nios2_system_inst : nios2_system
     port map (
       clk_clk         => fpga_clk1_50,
       reset_reset     => rst,
       led_led         => led,
-      button_button_n => key
+      button_button_n => button_n
     );
 
 end architecture rtl;

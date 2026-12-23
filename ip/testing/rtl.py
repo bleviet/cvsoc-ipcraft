@@ -7,7 +7,8 @@
 
 Runs all cocotb tests of tb/my_core_behavior.py on the core of the folder. The
 sources come from the .ip.yml, in its order. `replace` exchanges a file with a
-model of it: {"rtl/vendor.vhd": "tb/vendor_sim.vhd"}. With WAVES=1 the run writes a
+model of it: {"rtl/vendor.vhd": "tb/vendor_sim.vhd"}, `models` adds files for
+components that only the tools of Altera have. With WAVES=1 the run writes a
 waveform next to its results in ip/.sim/.
 """
 
@@ -18,12 +19,13 @@ import yaml
 from cocotb_tools.runner import get_runner
 
 
-def simulate(test_file, module, replace=None, env=None, **generics):
+def simulate(test_file, module, replace=None, env=None, models=(), **generics):
     tb = pathlib.Path(test_file).resolve().parent
     core = tb.parent
     spec = yaml.safe_load((core / f"{core.name}.ip.yml").read_text())
     rtl = next(s for s in spec["fileSets"] if s["name"] == "RTL_Sources")["files"]
     sources = [core / (replace or {}).get(f["path"], f["path"]) for f in rtl]
+    sources = [core / m for m in models] + sources
     # conftest.py names a folder for each test file.
     build = pathlib.Path(os.environ["SIM_BUILD"]) / module
     results = build / "results.xml"

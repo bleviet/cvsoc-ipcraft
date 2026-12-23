@@ -23,7 +23,8 @@ make download-elf
 
 <!-- run: download -->
 
-**KEY0** rotates the pattern, **KEY1** counts.
+**KEY0** rotates the pattern, **KEY1** counts. `make board-link` presses them
+[from the computer](../docs/explanation_live_view.md).
 
 <!-- run: observe -->
 
