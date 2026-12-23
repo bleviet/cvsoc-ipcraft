@@ -1,0 +1,122 @@
+# Architecture
+
+This page explains how the repository is divided and why.
+
+## Layers
+
+```text
+ ip/<core>/          one core: YAML, VHDL, driver, tests. Knows no phase and no processor.
+      │
+ common/             what phases share, as building blocks
+      ├── board/     pins, clocks, Quartus project of the DE10-Nano
+      ├── qsys/      processor systems for Platform Designer
+      ├── make/      build flows
+      ├── software/  start-up code, network server, command line
+      └── buildroot/ the Linux image
+      │
+ NN_<phase>/         only what is special about this phase
+```
+
+A layer uses only the layers above it in this picture. A phase never copies files of another
+one. It can use the FPGA design of another phase by naming it: `HARDWARE := ../05_hps_led`.
+
+`workbench/` and `docs-site/` are beside these layers: they show the tutorials in the browser and run
+the same `make` targets that you type. No phase knows about them.
+
+## The cores
+
+A core has up to two descriptions:
+
+- `<core>.ip.yml`: name, version, parameters, clocks, resets, ports, bus interfaces, files.
+- `<core>.mm.yml`: registers and fields. Only for cores that have registers.
+
+IPCraft generates the rest with a *scaffold pack*, a set of templates in
+`.vscode/ipcraft/packs/`. Every core names its pack in the `.ip.yml`:
+
+- **`cvsoc`** generates the bus interface and the registers. You write only `rtl/<core>_core.vhd`.
+- **`cvsoc-rtl`** is for VHDL that already has its registers. Only the component, the C header, the
+  documentation and the symbol are generated, and a test compares the description with the VHDL.
+
+Both packs add two templates to those of IPCraft: the C header `sw/<core>_regs.h` and the
+register reference `docs/<core>_registers.md`.
+
+The generated files are in the repository. So the phases build without IPCraft, and a review shows
+what a change of the YAML does to the VHDL. `make verify` compares all of them with a fresh
+generation.
+
+### Why cores are easy to combine
+
+All cores with registers have the clock `clk`, the reset `rst` and the register interface
+`csr`. `add_core` in `common/qsys/system.tcl` relies on that and connects any of them with one line.
+(The two camera cores have more than one clock and an active-low reset `reset_n`, so
+`18_gige_camera/qsys/system.tcl` connects them itself.)
+
+`led_controller` shows the result: sixteen phases use the same VHDL and the same driver, with
+Nios II, Nios V, ARM without an operating system, Linux and Zephyr.
+
+## One register map for hardware and software
+
+```text
+              led_controller.mm.yml
+              ┌─────────┴──────────┐
+ rtl/led_controller_regs.vhd   sw/led_controller_regs.h     generated
+              │                    │
+ rtl/led_controller_core.vhd   sw/led_controller.h          written by hand
+                                   │
+              Nios main.c, ARM main.c, Linux programs, Zephyr
+```
+
+The driver takes the address of the core as a parameter. Where that comes from differs: `system.h`
+of the BSP, a constant from `qsys/system.tcl`, `mmap()`, or a device tree.
+
+## The build
+
+Each phase has a `Makefile` that says what it consists of:
+
+```make
+PHASE := 07_hps_interrupts
+CORES := led_controller button_controller
+
+include ../common/make/hps.mk
+```
+
+The fragments build on each other:
+
+```text
+quartus.mk               find Quartus or its Docker image, USB-Blaster
+└── fpga.mk              Platform Designer, compile, check the timing, program, .rbf
+    ├── hdl.mk           00, 01
+    ├── soft_cpu.mk      BSP, firmware, GDB
+    │   ├── nios2.mk     04, 06, 08
+    │   └── niosv.mk     04b, 06b, 08b
+    ├── hps_system.mk    compile flow for the DDR3 pins of the HPS: 18
+    │   └── hps.mk       ARM programs, OpenOCD, GDB: 05, 07, 09, 14, 15
+    ├── linux.mk         Buildroot, programs for Linux: 10, 11, 16, 17
+    └── (directly)       13
+```
+
+Everything that is built goes to `<phase>/build/`. If you delete that folder, only build time is
+lost. (In 13 the development keys are in it, too.)
+
+Every change of a file in `common/board/` or `common/qsys/` makes all designs compile again, because
+Quartus needs to read them.
+
+## The Linux image
+
+`common/buildroot/` is a Buildroot *external tree* with the board: boot loader, kernel, device
+tree, the module that loads the FPGA. Each Linux phase has a second, small tree with its programs. The
+sources and downloads of Buildroot are in `.buildroot/` and shared by all phases.
+
+## Which phase needs which
+
+| Phase | FPGA design of | Also needs |
+|---|---|---|
+| 08, 08b, 09 | 06, 06b, 07 | |
+| 10, 11, 16, 17 | 05 | |
+| 12 | 05 | an SD card of 10, 11, 16 or 17 in the board |
+| 13 | 05 | the image files of 10 |
+| 14, 15 | 05, its own | an SD card of 10, 11, 16 or 17 in the board |
+| 18 | its own | an SD card of 11, 16 or 17 in the board |
+
+`make` builds what is missing, except the SD cards. If the used phase changes, `make` updates its
+design first.
