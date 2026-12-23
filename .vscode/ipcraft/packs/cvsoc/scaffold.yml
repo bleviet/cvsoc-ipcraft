@@ -1,0 +1,43 @@
+name: "cvsoc"
+apiVersion: "^1.0"
+description: >
+  The layout of every core in ip/: the layered IPCraft RTL, a C header with
+  the register map for the firmware, and a Markdown register reference.
+  Everything is regenerated on each run except the core logic.
+fullGeneration: true
+
+files:
+  # ── RTL (VHDL) ─────────────────────────────────────────────────────────────
+  - source: "package.vhdl.j2"
+    target: "rtl/{{ name }}_pkg.vhd"
+    condition: "not is_systemverilog and has_memory_mapped_slave"
+
+  - source: "register_file.vhdl.j2"
+    target: "rtl/{{ name }}_regs.vhd"
+    condition: "not is_systemverilog and includeRegs and has_memory_mapped_slave"
+
+  # The one RTL file you write yourself: created once, then never overwritten.
+  - source: "core.vhdl.j2"
+    target: "rtl/{{ name }}_core.vhd"
+    condition: "not is_systemverilog and has_memory_mapped_slave"
+    managed: false
+
+  - source: "bus_{{ bus_type }}.vhdl.j2"
+    target: "rtl/{{ name }}_{{ bus_type }}.vhd"
+    condition: "not is_systemverilog and has_memory_mapped_slave"
+
+  # Without registers the top level is the core logic, so it is yours too:
+  # those cores list rtl/<name>.vhd as `managed: false` in their fileSets.
+  - source: "top.vhdl.j2"
+    target: "rtl/{{ name }}.vhd"
+    condition: "not is_systemverilog"
+
+  # ── Software view of the same register map ─────────────────────────────────
+  - source: "regs_header.h.j2"
+    target: "sw/{{ name }}_regs.h"
+    condition: "has_memory_mapped_slave"
+
+  # ── Documentation ──────────────────────────────────────────────────────────
+  - source: "registers_doc.md.j2"
+    target: "docs/{{ name }}_registers.md"
+    condition: "has_memory_mapped_slave"

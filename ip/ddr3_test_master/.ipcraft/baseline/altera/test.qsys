@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<system name="test">
+  <module name="ddr3_test_master_0" kind="ddr3_test_master" version="1.0.0" enabled="1" />
+  <interface name="ddr3_test_master_0_clk" internal="ddr3_test_master_0.clk" type="clock" dir="end" />
+  <interface name="ddr3_test_master_0_rst" internal="ddr3_test_master_0.rst" type="reset" dir="end" />
+  <interface name="ddr3_test_master_0_csr" internal="ddr3_test_master_0.csr" type="avalon" dir="end" />
+  <interface name="ddr3_test_master_0_mem" internal="ddr3_test_master_0.mem" type="avalon" dir="start" />
+</system>

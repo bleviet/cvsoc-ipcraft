@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "model": "normalizedMemoryMap",
+    "provenance": "spec"
+  },
+  "bus": {
+    "type": {
+      "value": "avmm",
+      "provenance": "busBinding"
+    },
+    "dataWidth": {
+      "value": 32,
+      "provenance": "busBinding"
+    },
+    "byteEnable": {
+      "value": {
+        "supported": true,
+        "laneCount": 4,
+        "behavior": "perByteWriteMask"
+      },
+      "provenance": "busBinding"
+    }
+  },
+  "policies": {
+    "reservedBitsReadAsZero": {
+      "value": true,
+      "provenance": "generatorPolicy"
+    },
+    "unmappedReadsReturnZero": {
+      "value": true,
+      "provenance": "generatorPolicy"
+    },
+    "writeOneToClearPriority": {
+      "value": "hardwareSet",
+      "provenance": "generatorPolicy"
+    },
+    "selfClearingPriority": {
+      "value": "hardwareClear",
+      "provenance": "generatorPolicy"
+    }
+  },
+  "registers": [
+    {
+      "name": "DATA",
+      "offset": 0,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 255,
+      "writableMask": 255,
+      "fields": [
+        {
+          "name": "LED",
+          "bitOffset": 0,
+          "bitWidth": 8,
+          "mask": 255,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "VERSION",
+      "offset": 4,
+      "width": 32,
+      "resetValue": 65536,
+      "readableMask": 16777215,
+      "writableMask": 0,
+      "fields": [
+        {
+          "name": "MAJOR",
+          "bitOffset": 16,
+          "bitWidth": 8,
+          "mask": 16711680,
+          "access": "read-only",
+          "resetValue": 1,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "MINOR",
+          "bitOffset": 8,
+          "bitWidth": 8,
+          "mask": 65280,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "PATCH",
+          "bitOffset": 0,
+          "bitWidth": 8,
+          "mask": 255,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    }
+  ]
+}

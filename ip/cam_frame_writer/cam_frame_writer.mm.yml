@@ -1,0 +1,701 @@
+- name: CAM_FRAME_WRITER_CSR
+  description: Control and status registers of the camera frame writer
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: ID
+          offset: 0x00
+          access: read-only
+          description: Identifies the core
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-only
+              resetValue: 0x43564333
+              description: '"CVC3" in ASCII'
+        - name: CTRL
+          offset: 0x04
+          access: read-write
+          description: Starts and stops the writer
+          fields:
+            - name: ENABLE
+              bits: "[0:0]"
+              access: read-write
+              resetValue: 0
+              description: 1 writes frames one after the other
+        - name: STATUS
+          offset: 0x08
+          access: read-only
+          description: State of the writer
+          fields:
+            - name: BUSY
+              bits: "[0:0]"
+              access: read-only
+              description: 1 while a frame is written
+            - name: ERROR
+              bits: "[1:1]"
+              access: read-only
+              description: A write failed. Cleared when ENABLE goes from 0 to 1
+            - name: LAST_BUFFER
+              bits: "[11:8]"
+              access: read-only
+              description: Buffer with the last complete frame
+        - name: FRAME_COUNT
+          offset: 0x0C
+          access: read-only
+          description: Frames completed since the start
+          fields:
+            - name: COUNT
+              bits: "[31:0]"
+              access: read-only
+        - name: WIDTH
+          offset: 0x10
+          access: read-write
+          description: Width of the written image
+          fields:
+            - name: PIXELS
+              bits: "[15:0]"
+              access: read-write
+              resetValue: 2592
+              description: A multiple of 8. The reset value is that of SENSOR_WIDTH
+        - name: HEIGHT
+          offset: 0x14
+          access: read-write
+          description: Height of the written image
+          fields:
+            - name: LINES
+              bits: "[15:0]"
+              access: read-write
+              resetValue: 0
+              description: With binning the sensor sends more lines by that factor
+        - name: OFFSET_X
+          offset: 0x18
+          access: read-write
+          description: 'Test pattern, position of the first pixel'
+          fields:
+            - name: PIXELS
+              bits: "[15:0]"
+              access: read-write
+              resetValue: 0
+              description: A multiple of 8
+        - name: OFFSET_Y
+          offset: 0x1C
+          access: read-write
+          description: 'Test pattern, position of the first line'
+          fields:
+            - name: LINES
+              bits: "[15:0]"
+              access: read-write
+              resetValue: 0
+        - name: PATTERN
+          offset: 0x20
+          access: read-write
+          description: Source of the frames
+          fields:
+            - name: SOURCE
+              bits: "[1:0]"
+              access: read-write
+              resetValue: 1
+              enumeratedValues:
+                0: SENSOR
+                1: GREY_RAMP_MOVING
+                2: COLOR_BAR
+        - name: FORMAT
+          offset: 0x24
+          access: read-write
+          description: 'Test pattern, pixel format'
+          fields:
+            - name: MONO
+              bits: "[0:0]"
+              access: read-write
+              resetValue: 0
+              enumeratedValues:
+                0: BAYER_GR8
+                1: MONO8
+        - name: FRAME_INTERVAL
+          offset: 0x28
+          access: read-write
+          description: Clock cycles from the start of a frame to that of the next
+          fields:
+            - name: CYCLES
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 0 for no limit
+        - name: BUF_BASE
+          offset: 0x2C
+          access: read-write
+          description: Address of buffer 0
+          fields:
+            - name: ADDRESS
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: A multiple of 128
+        - name: BUF_STRIDE
+          offset: 0x30
+          access: read-write
+          description: Distance from one buffer to the next
+          fields:
+            - name: BYTES
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: A multiple of 128
+        - name: BUF_COUNT
+          offset: 0x34
+          access: read-write
+          description: Number of buffers
+          fields:
+            - name: COUNT
+              bits: "[4:0]"
+              access: read-write
+              resetValue: 1
+              description: 1 to 16
+        - name: SENSOR_WIDTH
+          offset: 0x38
+          access: read-only
+          description: Parameter SENSOR_WIDTH of the core
+          fields:
+            - name: PIXELS
+              bits: "[31:0]"
+              access: read-only
+              resetValue: 2592
+        - name: FRAME_CYCLES
+          offset: 0x3C
+          access: read-only
+          description: Clock cycles that the last frame took to write
+          fields:
+            - name: CYCLES
+              bits: "[31:0]"
+              access: read-only
+        - name: SENSOR_CTRL
+          offset: 0x40
+          access: read-write
+          description: Control pins of the sensor and the capture
+          fields:
+            - name: RESET_N
+              bits: "[0:0]"
+              access: read-write
+              resetValue: 0
+              description: 'RESETn pin, 1 lets the sensor run'
+            - name: XCLK
+              bits: "[1:1]"
+              access: read-write
+              resetValue: 0
+              description: 1 sends the sensor its clock
+            - name: TRIGGER
+              bits: "[2:2]"
+              access: read-write
+              resetValue: 0
+              description: TRIGGER pin
+            - name: CAPTURE
+              bits: "[3:3]"
+              access: read-write
+              resetValue: 0
+              description: 1 captures frames
+            - name: TRIM
+              bits: "[4:4]"
+              access: read-write
+              resetValue: 0
+              description: 1 drops the first line and pixel and keeps WIDTH x HEIGHT
+        - name: I2C
+          offset: 0x44
+          access: read-write
+          description: Bit-banged I2C to the sensor
+          fields:
+            - name: SCL_LOW
+              bits: "[0:0]"
+              access: read-write
+              resetValue: 0
+              description: 1 pulls SCLK low
+            - name: SDA_LOW
+              bits: "[1:1]"
+              access: read-write
+              resetValue: 0
+              description: 1 pulls SDATA low
+            - name: SCL
+              bits: "[8:8]"
+              access: read-only
+              description: Level of the SCLK pin
+            - name: SDA
+              bits: "[9:9]"
+              access: read-only
+              description: Level of the SDATA pin
+            - name: STROBE
+              bits: "[10:10]"
+              access: read-only
+              description: Level of the STROBE pin
+        - name: CAP_FRAMES
+          offset: 0x48
+          access: read-only
+          description: Sensor frames captured since the reset
+          fields:
+            - name: COUNT
+              bits: "[31:0]"
+              access: read-only
+        - name: CAP_SIZE
+          offset: 0x4C
+          access: read-only
+          description: Size of the last sensor frame
+          fields:
+            - name: LINES
+              bits: "[11:0]"
+              access: read-only
+            - name: PIXELS
+              bits: "[27:16]"
+              access: read-only
+              description: Pixels in its last line
+        - name: CAP_LINE_PERIOD
+          offset: 0x50
+          access: read-only
+          description: Duration of a line of the last sensor frame
+          fields:
+            - name: PIXELS
+              bits: "[15:0]"
+              access: read-only
+              description: In pixel periods
+        - name: CAP_BITS
+          offset: 0x54
+          access: read-only
+          description: All pixels of the last sensor frame combined
+          fields:
+            - name: "OR"
+              bits: "[11:0]"
+              access: read-only
+              description: Bits that were 1 in any pixel
+            - name: "AND"
+              bits: "[27:16]"
+              access: read-only
+              description: Bits that were 1 in every pixel
+        - name: CAP_FLAGS
+          offset: 0x58
+          access: read-only
+          description: Problems in the last sensor frame
+          fields:
+            - name: OVERFLOW
+              bits: "[0:0]"
+              access: read-only
+              description: The FIFO overflowed
+            - name: IRREGULAR
+              bits: "[1:1]"
+              access: read-only
+              description: The lines had different lengths
+        - name: CAP_OVERFLOWS
+          offset: 0x5C
+          access: read-only
+          description: Sensor frames with a FIFO overflow since the reset
+          fields:
+            - name: COUNT
+              bits: "[31:0]"
+              access: read-only
+        - name: FRAME_PERIOD
+          offset: 0x60
+          access: read-only
+          description: Clock cycles between the last two sensor frames
+          fields:
+            - name: CYCLES
+              bits: "[31:0]"
+              access: read-only
+        - name: BAD_FRAMES
+          offset: 0x64
+          access: read-only
+          description: Sensor frames dropped for a wrong size since the reset
+          fields:
+            - name: COUNT
+              bits: "[31:0]"
+              access: read-only
+        - name: ISP_CTRL
+          offset: 0x68
+          access: read-write
+          description: What the image pipeline writes for a sensor pixel
+          fields:
+            - name: FORMAT
+              bits: "[1:0]"
+              access: read-write
+              resetValue: 0
+              enumeratedValues:
+                0: RAW
+                1: RGB8
+                2: MONO8
+            - name: BINNING
+              bits: "[5:4]"
+              access: read-write
+              resetValue: 0
+              description: Ignored for RAW
+              enumeratedValues:
+                0: NONE
+                1: BIN_2X2
+                2: BIN_4X4
+        - name: ISP_BLACK
+          offset: 0x6C
+          access: read-write
+          description: Black level that is subtracted
+          fields:
+            - name: LEVEL
+              bits: "[11:0]"
+              access: read-write
+              resetValue: 0
+        - name: ISP_GAIN_R
+          offset: 0x70
+          access: read-write
+          description: 'White balance, gain of red'
+          fields:
+            - name: GAIN
+              bits: "[11:0]"
+              access: read-write
+              resetValue: 256
+              description: 'In 1/256, so 0x100 is 1.0'
+        - name: ISP_GAIN_G
+          offset: 0x74
+          access: read-write
+          description: 'White balance, gain of green'
+          fields:
+            - name: GAIN
+              bits: "[11:0]"
+              access: read-write
+              resetValue: 256
+              description: 'In 1/256, so 0x100 is 1.0'
+        - name: ISP_GAIN_B
+          offset: 0x78
+          access: read-write
+          description: 'White balance, gain of blue'
+          fields:
+            - name: GAIN
+              bits: "[11:0]"
+              access: read-write
+              resetValue: 256
+              description: 'In 1/256, so 0x100 is 1.0'
+        - name: ISP_CCM0
+          offset: 0x7C
+          access: read-write
+          description: 'Colour matrix, row 0, column 0'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM1
+          offset: 0x80
+          access: read-write
+          description: 'Colour matrix, row 0, column 1'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM2
+          offset: 0x84
+          access: read-write
+          description: 'Colour matrix, row 0, column 2'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM3
+          offset: 0x88
+          access: read-write
+          description: 'Colour matrix, row 1, column 0'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM4
+          offset: 0x8C
+          access: read-write
+          description: 'Colour matrix, row 1, column 1'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM5
+          offset: 0x90
+          access: read-write
+          description: 'Colour matrix, row 1, column 2'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM6
+          offset: 0x94
+          access: read-write
+          description: 'Colour matrix, row 2, column 0'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM7
+          offset: 0x98
+          access: read-write
+          description: 'Colour matrix, row 2, column 1'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_CCM8
+          offset: 0x9C
+          access: read-write
+          description: 'Colour matrix, row 2, column 2'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Signed, in 1/1024, so 0x400 is 1.0. 13 bits are used and extended'
+        - name: ISP_COMMIT
+          offset: 0xA0
+          access: write-only
+          description: 'Any write takes over black level, gains and matrix with the next sensor frame'
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: write-only
+        - name: ISP_GAMMA
+          offset: 0xA4
+          access: write-only
+          description: Sets one entry of the output table
+          fields:
+            - name: OUTPUT
+              bits: "[7:0]"
+              access: write-only
+              description: Output value
+            - name: INPUT
+              bits: "[27:16]"
+              access: write-only
+              description: Input value
+        - name: PHASE
+          offset: 0xA8
+          access: read-write
+          description: Moves the sampling clock in steps of 1/8 of a VCO period
+          fields:
+            - name: STEPS
+              bits: "[15:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Write: steps to go. Read: position since the FPGA was loaded, signed'
+            - name: LATER
+              bits: "[16:16]"
+              access: write-only
+              description: 'Direction, 1 for later'
+            - name: LOCKED
+              bits: "[30:30]"
+              access: read-only
+              description: 1 when the PLL has locked
+            - name: BUSY
+              bits: "[31:31]"
+              access: read-only
+              description: 1 while the clock moves
+        - name: CLK_DIV
+          offset: 0xAC
+          access: read-write
+          description: Sampling of the pixel bus
+          fields:
+            - name: SKIP
+              bits: "[1:0]"
+              access: read-write
+              resetValue: 0
+              description: 'Use every 1st, 2nd or 4th pixel sample for 0, 1, 2'
+            - name: CYCLES
+              bits: "[7:4]"
+              access: read-write
+              resetValue: 2
+              description: 'Sampling clock cycles per pixel: 2, 3, 4 for 48, 32, 24 MHz'
+        - name: CAP_BITS0
+          offset: 0xB0
+          access: read-only
+          description: 'Last sensor frame, raw pixels at Bayer position row 0, column 0'
+          fields:
+            - name: "OR"
+              bits: "[11:0]"
+              access: read-only
+            - name: "AND"
+              bits: "[27:16]"
+              access: read-only
+        - name: CAP_BITS1
+          offset: 0xB4
+          access: read-only
+          description: 'Last sensor frame, raw pixels at Bayer position row 0, column 1'
+          fields:
+            - name: "OR"
+              bits: "[11:0]"
+              access: read-only
+            - name: "AND"
+              bits: "[27:16]"
+              access: read-only
+        - name: CAP_BITS2
+          offset: 0xB8
+          access: read-only
+          description: 'Last sensor frame, raw pixels at Bayer position row 1, column 0'
+          fields:
+            - name: "OR"
+              bits: "[11:0]"
+              access: read-only
+            - name: "AND"
+              bits: "[27:16]"
+              access: read-only
+        - name: CAP_BITS3
+          offset: 0xBC
+          access: read-only
+          description: 'Last sensor frame, raw pixels at Bayer position row 1, column 1'
+          fields:
+            - name: "OR"
+              bits: "[11:0]"
+              access: read-only
+            - name: "AND"
+              bits: "[27:16]"
+              access: read-only
+        - name: STAT_CELLS_G_LO
+          offset: 0xC0
+          access: read-only
+          description: 'Cells without a saturated pixel, green: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_CELLS_G_HI
+          offset: 0xC4
+          access: read-only
+          description: 'Cells without a saturated pixel, green: sum, bits 39 to 32, and count'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+            - name: COUNT
+              bits: "[31:8]"
+              access: read-only
+              description: Number of cells
+        - name: STAT_CELLS_R_LO
+          offset: 0xC8
+          access: read-only
+          description: 'The same cells, red: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_CELLS_R_HI
+          offset: 0xCC
+          access: read-only
+          description: 'The same cells, red: sum, bits 39 to 32'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+        - name: STAT_CELLS_B_LO
+          offset: 0xD0
+          access: read-only
+          description: 'The same cells, blue: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_CELLS_B_HI
+          offset: 0xD4
+          access: read-only
+          description: 'The same cells, blue: sum, bits 39 to 32'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+        - name: STAT_GREY_G_LO
+          offset: 0xD8
+          access: read-only
+          description: 'The nearly grey ones of them, green: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_GREY_G_HI
+          offset: 0xDC
+          access: read-only
+          description: 'The nearly grey ones of them, green: sum, bits 39 to 32, and count'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+            - name: COUNT
+              bits: "[31:8]"
+              access: read-only
+              description: Number of cells
+        - name: STAT_GREY_R_LO
+          offset: 0xE0
+          access: read-only
+          description: 'The nearly grey cells, red: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_GREY_R_HI
+          offset: 0xE4
+          access: read-only
+          description: 'The nearly grey cells, red: sum, bits 39 to 32'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+        - name: STAT_GREY_B_LO
+          offset: 0xE8
+          access: read-only
+          description: 'The nearly grey cells, blue: sum, bits 31 to 0'
+          fields:
+            - name: SUM
+              bits: "[31:0]"
+              access: read-only
+        - name: STAT_GREY_B_HI
+          offset: 0xEC
+          access: read-only
+          description: 'The nearly grey cells, blue: sum, bits 39 to 32'
+          fields:
+            - name: SUM
+              bits: "[7:0]"
+              access: read-only
+        - name: CAP_PIXCLK
+          offset: 0xF0
+          access: read-only
+          description: Levels of the PIXCLK pin during the last sensor frame
+          fields:
+            - name: "LOW"
+              bits: "[0:0]"
+              access: read-only
+              description: It was low
+            - name: HIGH
+              bits: "[1:1]"
+              access: read-only
+              description: It was high
+        - name: SAMPLE_TAPS0
+          offset: 0xF4
+          access: read-write
+          description: 'Which sample the lines D0 to D7 use, 4 bits each'
+          fields:
+            - name: TAPS
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0x55555555
+              description: '0 is the newest sample, each step 5.2 ns earlier, up to 11'
+        - name: SAMPLE_TAPS1
+          offset: 0xF8
+          access: read-write
+          description: 'Which sample the other lines use, 4 bits each'
+          fields:
+            - name: TAPS
+              bits: "[23:0]"
+              access: read-write
+              resetValue: 0x555555
+              description: 'D8 to D11, LINE_VALID, FRAME_VALID'

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<system name="test">
+  <module name="cam_frame_writer_0" kind="cam_frame_writer" version="1.0.0" enabled="1" />
+  <interface name="cam_frame_writer_0_clk" internal="cam_frame_writer_0.clk" type="clock" dir="end" />
+  <interface name="cam_frame_writer_0_reset_n" internal="cam_frame_writer_0.reset_n" type="reset" dir="end" />
+  <interface name="cam_frame_writer_0_pix_clk" internal="cam_frame_writer_0.pix_clk" type="clock" dir="end" />
+  <interface name="cam_frame_writer_0_sample_clk" internal="cam_frame_writer_0.sample_clk" type="clock" dir="end" />
+  <interface name="cam_frame_writer_0_xclk_in" internal="cam_frame_writer_0.xclk_in" type="clock" dir="end" />
+  <interface name="cam_frame_writer_0_csr" internal="cam_frame_writer_0.csr" type="avalon" dir="end" />
+  <interface name="cam_frame_writer_0_mem" internal="cam_frame_writer_0.mem" type="avalon" dir="start" />
+  <interface name="cam_frame_writer_0_pll" internal="cam_frame_writer_0.pll" type="conduit" dir="end" />
+  <interface name="cam_frame_writer_0_d5m" internal="cam_frame_writer_0.d5m" type="conduit" dir="end" />
+  <interface name="cam_frame_writer_0_frame" internal="cam_frame_writer_0.frame" type="conduit" dir="end" />
+</system>

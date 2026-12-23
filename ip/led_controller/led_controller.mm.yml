@@ -1,0 +1,80 @@
+- name: LED_CONTROLLER_CSR
+  description: Control and status registers of the LED controller
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        # DATA stays at offset 0, as in Altera's PIO. So one write to the base
+        # address sets the LEDs, also by hand: devmem 0xFF200000 32 0x55
+        - name: DATA
+          offset: 0x00
+          access: read-write
+          description: LED pattern
+          fields:
+            - name: LED
+              bits: "[7:0]"
+              access: read-write
+              resetValue: 0
+              description: Bit N drives LED N, 1 is on
+        - name: VERSION
+          offset: 0x04
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - name: MAJOR
+              bits: "[23:16]"
+              access: read-only
+              resetValue: $version.major
+            - name: MINOR
+              bits: "[15:8]"
+              access: read-only
+              resetValue: $version.minor
+            - name: PATCH
+              bits: "[7:0]"
+              access: read-only
+              resetValue: $version.patch
+  versionHistory:
+    registerSets:
+      rs1-51ea25ef05f1c92e:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: DATA
+                offset: 0
+                access: read-write
+                description: LED pattern
+                fields:
+                  - name: LED
+                    bits: "[7:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Bit N drives LED N, 1 is on
+              - name: VERSION
+                offset: 4
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-51ea25ef05f1c92e
+        crc8: 62
+        crc16: 64428

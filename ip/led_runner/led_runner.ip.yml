@@ -1,0 +1,60 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: led
+  name: led_runner
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Moves a single light across eight LEDs, one step per period.
+targets:
+  - quartus
+
+parameters:
+  - name: G_CLK_FREQ_HZ
+    dataType: integer
+    value: 50000000
+    min: 2
+    description: Frequency of clk in Hz
+  - name: G_STEP_FREQ_HZ
+    dataType: integer
+    value: 2
+    min: 1
+    description: Steps per second
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: System clock
+    associatedReset: rst
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+ports:
+  - name: led
+    direction: out
+    width: 8
+    description: LED outputs, exactly one is on
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/led_runner.vhd
+        type: vhdl
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/led_runner_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_led_runner_behavior.py
+        type: python
+        managed: false

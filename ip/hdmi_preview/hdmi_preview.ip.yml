@@ -1,0 +1,106 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: camera
+  name: hdmi_preview
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc-rtl
+description: Shows the latest frame of cam_frame_writer on HDMI, 1280 x 720 at 60 Hz.
+targets:
+  - quartus
+
+parameters:
+  - { name: H_ACTIVE, dataType: integer, value: 1280, min: 8, description: "Visible pixels per line, a multiple of 8" }
+  - { name: H_FP, dataType: integer, value: 110, min: 1, description: Horizontal front porch in pixels }
+  - { name: H_SYNC, dataType: integer, value: 40, min: 1, description: Horizontal sync pulse in pixels }
+  - { name: H_BP, dataType: integer, value: 220, min: 1, description: Horizontal back porch in pixels }
+  - { name: V_ACTIVE, dataType: integer, value: 720, min: 2, description: "Visible lines, even" }
+  - { name: V_FP, dataType: integer, value: 5, min: 1, description: Vertical front porch in lines }
+  - { name: V_SYNC, dataType: integer, value: 5, min: 1, description: Vertical sync pulse in lines }
+  - { name: V_BP, dataType: integer, value: 20, min: 1, description: Vertical back porch in lines }
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Registers and line fetcher
+    associatedReset: reset_n
+  - name: pclk
+    direction: in
+    frequency: 74.25MHz
+    description: Pixel clock
+
+resets:
+  - name: reset_n
+    direction: in
+    polarity: activeLow
+    description: Synchronous reset
+    associatedClock: clk
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: reset_n
+    memoryMapRef: HDMI_PREVIEW_CSR
+    useOptionalPorts: [address, read, write, writedata, readdata]
+    portWidthOverrides:
+      address: 4
+  - name: mem
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: master
+    physicalPrefix: avm_
+    associatedClock: clk
+    associatedReset: reset_n
+    description: Reads the frame from the DDR3
+    useOptionalPorts: [address, burstcount, read, readdata, readdatavalid, waitrequest]
+    portWidthOverrides:
+      address: 32
+      burstcount: 5
+      readdata: 64
+  - name: frame
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: frame_
+    description: The last complete frame, from cam_frame_writer
+    conduitPorts:
+      - { name: addr, direction: in, width: 32 }
+      - { name: width, direction: in, width: 16 }
+      - { name: height, direction: in, width: 16 }
+      - { name: format, direction: in, width: 2 }
+      - { name: valid, direction: in, width: 1 }
+  - name: hdmi
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: hdmi_
+    description: Pins of the ADV7513
+    # IPCraft leaves out a conduit signal named `clk`, hence the prefix tx_.
+    conduitPorts:
+      - { name: tx_clk, direction: out, width: 1 }
+      - { name: tx_d, direction: out, width: 24 }
+      - { name: tx_de, direction: out, width: 1 }
+      - { name: tx_hs, direction: out, width: 1 }
+      - { name: tx_vs, direction: out, width: 1 }
+      - { name: tx_int, direction: in, width: 1 }
+      - { name: scl_oe, direction: out, width: 1 }
+      - { name: sda_oe, direction: out, width: 1 }
+      - { name: scl_in, direction: in, width: 1 }
+      - { name: sda_in, direction: in, width: 1 }
+
+memoryMaps:
+  import: hdmi_preview.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - { path: rtl/hdmi_preview.vhd, type: vhdl, managed: false }
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - { path: tb/hdmi_preview_behavior.py, type: python, managed: false }
+      - { path: tb/hdmi_preview_registers.py, type: python, managed: false }
+      - { path: tb/test_hdmi_preview.py, type: python, managed: false }

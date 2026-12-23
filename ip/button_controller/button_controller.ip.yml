@@ -1,0 +1,92 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: io
+  name: button_controller
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Avalon-MM push-button controller. Synchronizes and debounces the buttons, remembers each press, and raises an interrupt.
+targets:
+  - quartus
+
+parameters:
+  - name: G_DEBOUNCE_CYCLES
+    dataType: integer
+    value: 500000
+    min: 1
+    description: Clock cycles a button must be stable before it counts (500000 is 10 ms at 50 MHz)
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: System clock
+    associatedReset: rst
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+ports:
+  - name: button_n
+    direction: in
+    width: 2
+    description: Raw button pins, low while pressed
+
+interrupts:
+  - name: irq
+    direction: out
+    sensitivity: LEVEL_HIGH
+    associatedBusInterface: csr
+    associatedClock: clk
+    description: High while an unmasked press is recorded in EDGE_CAPTURE
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: rst
+    memoryMapRef: BUTTON_CONTROLLER_CSR
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata]
+    portWidthOverrides:
+      address: 2
+
+memoryMaps:
+  import: button_controller.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/button_controller_pkg.vhd
+        type: vhdl
+      - path: rtl/button_controller_regs.vhd
+        type: vhdl
+      - path: rtl/button_controller_core.vhd
+        type: vhdl
+        managed: false
+      - path: rtl/button_controller_avmm.vhd
+        type: vhdl
+      - path: rtl/button_controller.vhd
+        type: vhdl
+  - name: Software
+    description: Hand-written driver, used by the firmware of every processor
+    files:
+      - path: sw/button_controller.h
+        type: cHeader
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/button_controller_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_button_controller_behavior.py
+        type: python
+        managed: false

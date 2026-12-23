@@ -1,0 +1,72 @@
+- name: HDMI_PREVIEW_CSR
+  description: Control and status registers of the HDMI preview
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: ID
+          offset: 0x00
+          access: read-only
+          description: Identifies the core
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-only, resetValue: 0x48444D31, description: '"HDM1" in ASCII' }
+        - name: CTRL
+          offset: 0x04
+          access: read-write
+          description: What the screen shows
+          fields:
+            - { name: SHOW, bits: "[0:0]", access: read-write, resetValue: 0, description: "1 shows the frame, 0 a black screen" }
+            - { name: GREY, bits: "[1:1]", access: read-write, resetValue: 0, description: Raw sensor values without colour }
+            - { name: BARS, bits: "[2:2]", access: read-write, resetValue: 0, description: Colour bars instead of the frame }
+            - { name: MAP, bits: "[3:3]", access: read-write, resetValue: 0, description: Send the frame through the LUT (not RGB8 frames) }
+            - { name: MIRROR, bits: "[4:4]", access: read-write, resetValue: 0, description: Exchange left and right }
+        - name: STATUS
+          offset: 0x08
+          access: read-only
+          description: State of the frame source
+          fields:
+            - { name: FRAME_VALID, bits: "[0:0]", access: read-only, description: 1 when the frame writer has a complete frame }
+        - name: SRC_X
+          offset: 0x0C
+          access: read-write
+          description: Left edge of the screen in the frame, a multiple of 8
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-write, resetValue: 0, description: "Signed, 16 bits are used and extended" }
+        - name: SRC_Y
+          offset: 0x10
+          access: read-write
+          description: Top edge of the screen in the frame, even
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-write, resetValue: 0, description: "Signed, 16 bits are used and extended" }
+        - name: FRAMES
+          offset: 0x14
+          access: read-only
+          description: Number of frames shown
+          fields:
+            - { name: COUNT, bits: "[31:0]", access: read-only }
+        - name: UNDERFLOWS
+          offset: 0x18
+          access: read-only
+          description: Row pairs that did not arrive in time and were shown stale
+          fields:
+            - { name: COUNT, bits: "[31:0]", access: read-only }
+        - name: I2C
+          offset: 0x1C
+          access: read-write
+          description: Bit-banged I2C to the ADV7513
+          fields:
+            - { name: SCL_LOW, bits: "[0:0]", access: read-write, resetValue: 0, description: 1 pulls SCL low }
+            - { name: SDA_LOW, bits: "[1:1]", access: read-write, resetValue: 0, description: 1 pulls SDA low }
+            - { name: SCL, bits: "[8:8]", access: read-only, description: Level of the SCL pin }
+            - { name: SDA, bits: "[9:9]", access: read-only, description: Level of the SDA pin }
+            - { name: INT, bits: "[10:10]", access: read-only, description: Level of the interrupt pin }
+        - name: LUT
+          offset: 0x20
+          access: write-only
+          description: Sets one entry of the table for R, G and B
+          fields:
+            - { name: OUTPUT, bits: "[7:0]", access: write-only, description: Output value }
+            - { name: INPUT, bits: "[15:8]", access: write-only, description: Input value }

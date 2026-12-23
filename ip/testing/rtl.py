@@ -1,0 +1,42 @@
+"""Simulate a core with a hand-written test bench: cocotb tests on GHDL.
+
+    from rtl import simulate
+
+    def test_core():
+        simulate(__file__, "my_core_behavior", G_WIDTH=8)
+
+Runs all cocotb tests of tb/my_core_behavior.py on the core of the folder. The
+sources come from the .ip.yml, in its order. `replace` exchanges a file with a
+model of it: {"rtl/vendor.vhd": "tb/vendor_sim.vhd"}. With WAVES=1 the run writes a
+waveform next to its results in ip/.sim/.
+"""
+
+import os
+import pathlib
+
+import yaml
+from cocotb_tools.runner import get_runner
+
+
+def simulate(test_file, module, replace=None, env=None, **generics):
+    tb = pathlib.Path(test_file).resolve().parent
+    core = tb.parent
+    spec = yaml.safe_load((core / f"{core.name}.ip.yml").read_text())
+    rtl = next(s for s in spec["fileSets"] if s["name"] == "RTL_Sources")["files"]
+    sources = [core / (replace or {}).get(f["path"], f["path"]) for f in rtl]
+    # conftest.py names a folder for each test file.
+    build = pathlib.Path(os.environ["SIM_BUILD"]) / module
+    results = build / "results.xml"
+
+    runner = get_runner("ghdl")
+    common = dict(hdl_toplevel=core.name, build_dir=build, parameters=generics)
+    runner.build(sources=sources, build_args=["--std=08"], always=True, **common)
+    waves = [f"--wave={build}/{module}.ghw"] if os.environ.get("SIM_WAVES") == "1" else []
+    # Under pytest the runner fails the test if a cocotb test fails.
+    runner.test(
+        test_module=module, test_dir=build, results_xml=str(results),
+        test_args=["--std=08", f"--workdir={build}"],
+        plusargs=waves,
+        extra_env={"PYTHONPATH": f"{tb}:{pathlib.Path(__file__).parent}", **(env or {})},
+        **common,
+    )

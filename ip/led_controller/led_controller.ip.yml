@@ -1,0 +1,77 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: led
+  name: led_controller
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Avalon-MM LED controller. Software writes the pattern of the eight board LEDs to a register.
+targets:
+  - quartus
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: System clock
+    associatedReset: rst
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+ports:
+  - name: led
+    direction: out
+    width: 8
+    description: LED outputs, bit N drives LED N
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: rst
+    memoryMapRef: LED_CONTROLLER_CSR
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata]
+    portWidthOverrides:
+      address: 1
+
+memoryMaps:
+  import: led_controller.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/led_controller_pkg.vhd
+        type: vhdl
+      - path: rtl/led_controller_regs.vhd
+        type: vhdl
+      - path: rtl/led_controller_core.vhd
+        type: vhdl
+        managed: false
+      - path: rtl/led_controller_avmm.vhd
+        type: vhdl
+      - path: rtl/led_controller.vhd
+        type: vhdl
+  - name: Software
+    description: Hand-written driver, used by the firmware of every processor
+    files:
+      - path: sw/led_controller.h
+        type: cHeader
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/led_controller_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_led_controller_behavior.py
+        type: python
+        managed: false

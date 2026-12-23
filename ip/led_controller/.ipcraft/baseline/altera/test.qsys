@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<system name="test">
+  <module name="led_controller_0" kind="led_controller" version="1.0.0" enabled="1" />
+  <interface name="led_controller_0_clk" internal="led_controller_0.clk" type="clock" dir="end" />
+  <interface name="led_controller_0_rst" internal="led_controller_0.rst" type="reset" dir="end" />
+  <interface name="led_controller_0_csr" internal="led_controller_0.csr" type="avalon" dir="end" />
+</system>

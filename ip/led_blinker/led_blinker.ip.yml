@@ -1,0 +1,60 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: led
+  name: led_blinker
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Toggles one LED at a fixed frequency. The smallest useful core, without registers.
+targets:
+  - quartus
+
+parameters:
+  - name: G_CLK_FREQ_HZ
+    dataType: integer
+    value: 50000000
+    min: 2
+    description: Frequency of clk in Hz
+  - name: G_BLINK_FREQ_HZ
+    dataType: integer
+    value: 1
+    min: 1
+    description: Blink frequency in Hz
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: System clock
+    associatedReset: rst
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+ports:
+  - name: led
+    direction: out
+    width: 1
+    description: LED output
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/led_blinker.vhd
+        type: vhdl
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/led_blinker_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_led_blinker_behavior.py
+        type: python
+        managed: false

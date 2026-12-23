@@ -1,0 +1,47 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: common
+  name: reset_generator
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Power-on reset. Holds the active-high reset for a fixed time after the FPGA is configured.
+targets:
+  - quartus
+
+parameters:
+  - name: G_RESET_CYCLES
+    dataType: integer
+    value: 50000
+    min: 1
+    description: Length of the reset in clock cycles (50000 is 1 ms at 50 MHz)
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Free-running board clock
+
+ports:
+  - name: rst
+    direction: out
+    width: 1
+    description: Active-high reset, synchronous to clk
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/reset_generator.vhd
+        type: vhdl
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/reset_generator_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_reset_generator_behavior.py
+        type: python
+        managed: false

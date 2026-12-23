@@ -1,0 +1,170 @@
+- name: DDR3_TEST_MASTER_CSR
+  description: Control and status registers of the memory test master
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: CTRL
+          offset: 0x00
+          access: read-write
+          description: Starts a run and selects what it does
+          fields:
+            - name: START
+              bits: "[0:0]"
+              access: write-self-clearing
+              description: Write 1 to start, clears itself
+            - name: MODE
+              bits: "[1:1]"
+              access: read-write
+              resetValue: 0
+              description: What the run does
+              enumeratedValues:
+                0: WRITE
+                1: VERIFY
+            - name: RUNNING
+              bits: "[2:2]"
+              access: read-only
+              description: 1 while a run is active
+        - name: BASE_ADDR
+          offset: 0x04
+          access: read-write
+          description: First byte address of the region, a multiple of 4
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-write, resetValue: 0 }
+        - name: LENGTH
+          offset: 0x08
+          access: read-write
+          description: Number of 32-bit words
+          fields:
+            - { name: WORDS, bits: "[31:0]", access: read-write, resetValue: 0 }
+        - name: STATUS
+          offset: 0x0C
+          access: read-only
+          description: Result of the last run
+          fields:
+            - name: DONE
+              bits: "[0:0]"
+              access: read-only
+              description: 1 when the run is complete, 0 again at the next start
+            - name: ERROR
+              bits: "[1:1]"
+              access: read-only
+              description: 1 if a word did not match in VERIFY mode
+            - name: ERROR_COUNT
+              bits: "[31:16]"
+              access: read-only
+              description: Number of wrong words, stops at 65535
+        - name: PATTERN
+          offset: 0x10
+          access: read-write
+          description: Word N of the region holds PATTERN + N
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-write, resetValue: 0 }
+        - name: VERSION
+          offset: 0x14
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - { name: MAJOR, bits: "[23:16]", access: read-only, resetValue: $version.major }
+            - { name: MINOR, bits: "[15:8]", access: read-only, resetValue: $version.minor }
+            - { name: PATCH, bits: "[7:0]", access: read-only, resetValue: $version.patch }
+  versionHistory:
+    registerSets:
+      rs1-a3d4260846b5fcd7:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: CTRL
+                offset: 0
+                access: read-write
+                description: Starts a run and selects what it does
+                fields:
+                  - name: START
+                    bits: "[0:0]"
+                    access: write-self-clearing
+                    description: Write 1 to start, clears itself
+                  - name: MODE
+                    bits: "[1:1]"
+                    access: read-write
+                    resetValue: 0
+                    description: What the run does
+                    enumeratedValues:
+                      "0": WRITE
+                      "1": VERIFY
+                  - name: RUNNING
+                    bits: "[2:2]"
+                    access: read-only
+                    description: 1 while a run is active
+              - name: BASE_ADDR
+                offset: 4
+                access: read-write
+                description: First byte address of the region, a multiple of 4
+                fields:
+                  - name: VALUE
+                    bits: "[31:0]"
+                    access: read-write
+                    resetValue: 0
+              - name: LENGTH
+                offset: 8
+                access: read-write
+                description: Number of 32-bit words
+                fields:
+                  - name: WORDS
+                    bits: "[31:0]"
+                    access: read-write
+                    resetValue: 0
+              - name: STATUS
+                offset: 12
+                access: read-only
+                description: Result of the last run
+                fields:
+                  - name: DONE
+                    bits: "[0:0]"
+                    access: read-only
+                    description: 1 when the run is complete, 0 again at the next start
+                  - name: ERROR
+                    bits: "[1:1]"
+                    access: read-only
+                    description: 1 if a word did not match in VERIFY mode
+                  - name: ERROR_COUNT
+                    bits: "[31:16]"
+                    access: read-only
+                    description: Number of wrong words, stops at 65535
+              - name: PATTERN
+                offset: 16
+                access: read-write
+                description: Word N of the region holds PATTERN + N
+                fields:
+                  - name: VALUE
+                    bits: "[31:0]"
+                    access: read-write
+                    resetValue: 0
+              - name: VERSION
+                offset: 20
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-a3d4260846b5fcd7
+        crc8: 62
+        crc16: 64428

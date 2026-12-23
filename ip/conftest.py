@@ -1,0 +1,32 @@
+"""Shared pytest setup: keep the simulator's files out of the cores.
+
+`ipcraft verify` compares a core's folder with a fresh generation and reports
+every extra file. So each test file builds in ip/.sim/<core>/<test file>/.
+"""
+
+import os
+import pathlib
+import sys
+
+import pytest
+
+sys.dont_write_bytecode = True
+
+# With WAVES=1 the generated Makefiles write a waveform into the folder of the
+# core. The helpers in testing/ write them to .sim/ and look at SIM_WAVES.
+# setdefault: pytest's worker processes load this file again.
+os.environ.setdefault("SIM_WAVES", os.environ.get("WAVES", "0"))
+os.environ["WAVES"] = "0"
+os.environ.pop("MAKEFLAGS", None)  # would pass `make test WAVES=1` on, too
+
+SIM_DIR = pathlib.Path(__file__).parent / ".sim"
+
+
+@pytest.fixture(autouse=True)
+def simulation_dir(request, monkeypatch):
+    test_file = pathlib.Path(request.node.fspath)
+    build = SIM_DIR / test_file.parent.parent.name / test_file.stem
+    build.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("SIM_BUILD", str(build))
+    monkeypatch.setenv("COCOTB_RESULTS_FILE", str(build / "results.xml"))
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")

@@ -1,0 +1,106 @@
+- name: BUTTON_CONTROLLER_CSR
+  description: Control and status registers of the button controller
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: DATA
+          offset: 0x00
+          access: read-only
+          description: Current state of the buttons after debouncing
+          fields:
+            - name: PRESSED
+              bits: "[1:0]"
+              access: read-only
+              description: Bit N is 1 while button N is pressed
+        - name: VERSION
+          offset: 0x04
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - { name: MAJOR, bits: "[23:16]", access: read-only, resetValue: $version.major }
+            - { name: MINOR, bits: "[15:8]", access: read-only, resetValue: $version.minor }
+            - { name: PATCH, bits: "[7:0]", access: read-only, resetValue: $version.patch }
+        # IRQ_MASK and EDGE_CAPTURE have the offsets of Altera's PIO.
+        - name: IRQ_MASK
+          offset: 0x08
+          access: read-write
+          description: Buttons that may raise the interrupt
+          fields:
+            - name: ENABLE
+              bits: "[1:0]"
+              access: read-write
+              resetValue: 0
+              description: Bit N enables the interrupt of button N
+        - name: EDGE_CAPTURE
+          offset: 0x0C
+          access: read-write-1-to-clear
+          description: Presses since the last clear
+          fields:
+            - name: PRESSED
+              bits: "[1:0]"
+              access: read-write-1-to-clear
+              description: Set when button N is pressed, write 1 to clear
+  versionHistory:
+    registerSets:
+      rs1-58fb681f87accb7a:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: DATA
+                offset: 0
+                access: read-only
+                description: Current state of the buttons after debouncing
+                fields:
+                  - name: PRESSED
+                    bits: "[1:0]"
+                    access: read-only
+                    description: Bit N is 1 while button N is pressed
+              - name: VERSION
+                offset: 4
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+              - name: IRQ_MASK
+                offset: 8
+                access: read-write
+                description: Buttons that may raise the interrupt
+                fields:
+                  - name: ENABLE
+                    bits: "[1:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Bit N enables the interrupt of button N
+              - name: EDGE_CAPTURE
+                offset: 12
+                access: read-write-1-to-clear
+                description: Presses since the last clear
+                fields:
+                  - name: PRESSED
+                    bits: "[1:0]"
+                    access: read-write-1-to-clear
+                    description: Set when button N is pressed, write 1 to clear
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-58fb681f87accb7a
+        crc8: 62
+        crc16: 64428

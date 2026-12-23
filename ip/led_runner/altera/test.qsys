@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<system name="test">
+  <module name="led_runner_0" kind="led_runner" version="1.0.0" enabled="1" />
+  <interface name="led_runner_0_clk" internal="led_runner_0.clk" type="clock" dir="end" />
+  <interface name="led_runner_0_rst" internal="led_runner_0.rst" type="reset" dir="end" />
+</system>

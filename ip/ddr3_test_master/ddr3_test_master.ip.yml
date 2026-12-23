@@ -1,0 +1,82 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: memory
+  name: ddr3_test_master
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Avalon-MM master that fills a memory region with a pattern, or reads it back and counts the errors.
+targets:
+  - quartus
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: System clock
+    associatedReset: rst
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: rst
+    memoryMapRef: DDR3_TEST_MASTER_CSR
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata]
+    portWidthOverrides:
+      address: 3
+  - name: mem
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: master
+    physicalPrefix: avm_
+    associatedClock: clk
+    associatedReset: rst
+    description: Access to the memory under test
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata, readdatavalid, waitrequest]
+
+memoryMaps:
+  import: ddr3_test_master.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - path: rtl/ddr3_test_master_pkg.vhd
+        type: vhdl
+      - path: rtl/ddr3_test_master_regs.vhd
+        type: vhdl
+      - path: rtl/ddr3_test_master_core.vhd
+        type: vhdl
+        managed: false
+      - path: rtl/ddr3_test_master_avmm.vhd
+        type: vhdl
+      - path: rtl/ddr3_test_master.vhd
+        type: vhdl
+  - name: Software
+    description: Hand-written driver, used by the firmware of every processor
+    files:
+      - path: sw/ddr3_test_master.h
+        type: cHeader
+        managed: false
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - path: tb/ddr3_test_master_test.py
+        type: python
+        managed: false
+      - path: tb/ddr3_test_master_behavior.py
+        type: python
+        managed: false
+      - path: tb/test_ddr3_test_master_behavior.py
+        type: python
+        managed: false

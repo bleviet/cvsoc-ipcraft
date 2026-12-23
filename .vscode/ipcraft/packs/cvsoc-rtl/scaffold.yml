@@ -1,0 +1,20 @@
+name: "cvsoc-rtl"
+apiVersion: "^1.0"
+description: >
+  For cores in ip/ whose RTL is written by hand, including the register
+  decoder. The YAML describes the interfaces and registers that the RTL has;
+  IPCraft generates what others need to use the core: the Platform Designer
+  component, a C header and a Markdown register reference.
+fullGeneration: true
+# The register tests of the framework belong to the generated register file.
+# These cores bring their own, see tb/ and ip/testing/register_map.py.
+generateFrameworkTestbench: false
+
+files:
+  - source: "regs_header.h.j2"
+    target: "sw/{{ name }}_regs.h"
+    condition: "has_memory_mapped_slave"
+
+  - source: "registers_doc.md.j2"
+    target: "docs/{{ name }}_registers.md"
+    condition: "has_memory_mapped_slave"

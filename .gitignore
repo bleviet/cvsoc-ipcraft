@@ -1,0 +1,21 @@
+# Everything that a phase builds
+build/
+
+# Python environment and simulator output of ip/
+.venv/
+ip/.sim/
+__pycache__/
+
+# Buildroot: sources and downloads of all Linux phases
+.buildroot/
+
+# What west downloads for 12_zephyr_led
+12_zephyr_led/.west/
+12_zephyr_led/zephyr/
+12_zephyr_led/modules/
+
+# The workbench: site, progress and logs
+workbench/.site/
+workbench/.state/
+
+.tcl-lsp/
