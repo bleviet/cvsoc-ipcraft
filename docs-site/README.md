@@ -10,11 +10,26 @@ Run buttons: `make -C workbench` builds it, you do not need any command of this 
   learning path.
 - **Preparation:** `scripts/prepare-content.mjs` copies the Markdown and images and rewrites links.
 - **The build stops** if a link or an image is missing, if a Markdown file is not in `pages.mjs`, or if
-  a `<!-- run: id -->` has no step in `workbench/steps/`.
+  a `<!-- run: id -->` has no step in `workbench/steps/`, or if a step has no scene in `src/board/scenes.ts`.
+- **3D board:** `src/board/`, drawn with [three.js](https://threejs.org), which a page loads only when it
+  shows the board. See [below](#the-3d-board).
 
 ## Add a page
 
 Add a line to `pages` in `pages.mjs`, then `make -C workbench site`.
+
+## The 3D board
+
+| File in `src/board/` | |
+|---|---|
+| `scenes.ts` | what the board shows at each step: text, cables, parts in view, program |
+| `programs.ts` | the simulated programs: what the LEDs do and what a button changes |
+| `model.ts`, `small-parts.json` | the model, in millimetres, drawn from the dimensions in the board's documents |
+| `viewer.ts` | camera, labels, mouse |
+| `panel.ts` | the panel beside the text, the simulation, the connection to the real board |
+
+`<!-- board -->` in a Markdown file puts the board into the text. The pictures of it in `docs/images/` are
+for GitHub; `scripts/render-board.py` makes them.
 
 ## Links to source files
 

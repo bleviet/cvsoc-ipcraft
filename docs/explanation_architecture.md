@@ -21,7 +21,8 @@ A layer uses only the layers above it in this picture. A phase never copies file
 one. It can use the FPGA design of another phase by naming it: `HARDWARE := ../05_hps_led`.
 
 `workbench/` and `docs-site/` are beside these layers: they show the tutorials in the browser and run
-the same `make` targets that you type. No phase knows about them.
+the same `make` targets that you type. No phase knows about them. The 3D board is part of both:
+[how it gets its data](explanation_live_view.md).
 
 ## The cores
 

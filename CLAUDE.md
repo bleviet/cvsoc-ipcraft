@@ -28,7 +28,8 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 - Build output goes to `<phase>/build/` only.
 - The workbench (`workbench/`, `docs-site/`) shows the tutorials with Run buttons. If you change a target
   or a file name, change `workbench/steps/<phase>.json` too. `<!-- run: id -->` in a README is the place
-  of a step. A new Markdown file must be added to `docs-site/pages.mjs`.
+  of a step. A new Markdown file must be added to `docs-site/pages.mjs`, a new step to
+  `docs-site/src/board/scenes.ts` (what the 3D board shows; `docs/explanation_live_view.md`).
 
 ## Traps
 
@@ -42,6 +43,9 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 - Buildroot passes `CFLAGS` and `CPPFLAGS` on the make command line. Programs for Linux use
   `PROGRAM_CPPFLAGS` (`common/software/linux/program.mk`). `make app-cross` does not show such errors,
   `make buildroot` does.
+- Nios II programs must be linked with `-msys-crt0` and `-msys-lib` (`nios2.mk`). Otherwise gcc takes its own
+  start code: the program runs, but initial values are missing and interrupts stay off.
+- JTAG only through the `make` targets: two `jtagd` of different Quartus versions fight for the USB-Blaster.
 - Platform Designer has an old Tcl: no `eq` and `ne`.
 - Designs with the HPS need the compile flow of `hps_system.mk` (DDR3 pins between synthesis and
   fitting). `quartus_sh --flow compile` does not work for them.

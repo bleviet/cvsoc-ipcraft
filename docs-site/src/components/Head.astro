@@ -1,5 +1,7 @@
 ---
-// Starlight's Head plus the diagram scripts. Many pages draw diagrams in
+// Starlight's Head plus the scripts for the diagrams and for the 3D board
+// (src/board/panel.ts, which loads three.js only when the board is shown).
+// Many pages draw diagrams in
 // ```mermaid fences; prepare-content.mjs turns those into <pre class="mermaid">.
 // Mermaid is bundled with the site (no CDN) and loaded only on pages that
 // have a diagram. See src/scripts/mermaid.ts and src/scripts/diagram-zoom.ts.
@@ -11,4 +13,9 @@ import Default from "@astrojs/starlight/components/Head.astro";
 <script>
   import { renderDiagrams } from "../scripts/mermaid";
   renderDiagrams();
+</script>
+
+<script>
+  import { startBoard } from "../board/panel";
+  startBoard();
 </script>

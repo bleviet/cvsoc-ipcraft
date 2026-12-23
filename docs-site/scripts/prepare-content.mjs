@@ -10,7 +10,9 @@
 // - "Edit page" points at the source file on GitHub.
 //
 // - "<!-- run: step -->" marks the place of a workbench step
-//   (../../workbench/steps): a step card with WORKBENCH=1, otherwise removed.
+//   (../../workbench/steps): a step card with WORKBENCH=1, otherwise only the
+//   place where the 3D board (src/board/) changes to this step;
+// - "<!-- board -->" is the 3D board itself, in the text.
 //
 // The build stops on a link to a file that does not exist, and on a Markdown
 // file in docs/, ip/ or a phase that pages.mjs neither lists nor excludes,
@@ -94,7 +96,7 @@ function rewriteLink(file, target) {
   return { repo: r, isDir: fs.statSync(abs).isDirectory() };
 }
 
-// Workbench steps per page: { "<phase>/README.md": Set of step ids }.
+// Workbench steps per page: { "<phase>/README.md": step id -> title }.
 const stepsDir = path.join(repo, "workbench", "steps");
 const steps = new Map();
 for (const f of fs.readdirSync(stepsDir).filter((f) => f.endsWith(".json"))) {
@@ -103,18 +105,19 @@ for (const f of fs.readdirSync(stepsDir).filter((f) => f.endsWith(".json"))) {
   if (!listedPage || `${listedPage.section}/${listedPage.slug}` !== page.page || listedPage.phase !== page.phase) {
     problems.push(`workbench/steps/${f}: page, source or phase does not match pages.mjs`);
   }
-  steps.set(page.source, new Set(page.steps.map((s) => s.id)));
+  steps.set(page.source, new Map(page.steps.map((s) => [s.id, s.title])));
 }
 
 function placeSteps(file, text) {
-  const known = steps.get(rel(file)) ?? new Set();
+  const known = steps.get(rel(file)) ?? new Map();
   const placed = new Set();
   const result = text.replace(/^<!--\s*run:\s*([\w-]+)\s*-->$/gm, (all, id) => {
     if (!known.has(id)) problems.push(`${rel(file)}: "run: ${id}" has no step in workbench/steps/`);
     placed.add(id);
-    return workbench ? `<div class="wb-step not-content" data-step="${id}"></div>` : "";
-  });
-  for (const id of known) {
+    const data = `data-step="${id}" data-title="${escapeHtml(known.get(id) ?? "").replace(/"/g, "&quot;")}"`;
+    return workbench ? `<div class="wb-step not-content" ${data}></div>` : `<span class="bd-at" ${data}></span>`;
+  }).replace(/^<!--\s*board\s*-->$/gm, `<div class="bd-here"></div>`);
+  for (const id of known.keys()) {
     if (!placed.has(id)) problems.push(`${rel(file)}: step "${id}" of workbench/steps/ has no "<!-- run: ${id} -->"`);
   }
   return result;

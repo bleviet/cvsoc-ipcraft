@@ -1,0 +1,272 @@
+/* The 3D board beside the tutorials (src/board/panel.ts). */
+
+.bd {
+  position: fixed;
+  z-index: 5;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  width: 21rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+  border: 1px solid var(--cv-line);
+  border-radius: 0.8rem;
+  background: var(--sl-color-black);
+  box-shadow: var(--cv-shadow);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--sl-color-gray-2);
+}
+.bd[hidden],
+.bd [hidden] {
+  display: none !important;
+}
+.bd p {
+  margin: 0;
+}
+.bd-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.4rem 0.45rem 0.4rem 0.8rem;
+}
+.bd-head strong {
+  font: 600 0.9rem var(--bn-font-display);
+  color: var(--sl-color-white);
+}
+.bd-space { flex: 1; }
+.bd-mode {
+  padding: 0.05rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--cv-card);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--sl-color-gray-3);
+}
+.bd[data-live="on"] .bd-mode {
+  background: #0b7a4b;
+  color: #fff;
+}
+.bd-button,
+.bd-key {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--sl-color-white);
+  font: 600 0.76rem/1.5 var(--sl-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bd-button:hover,
+.bd-key:hover { border-color: var(--sl-color-white); }
+.bd :is(button, input, summary):focus-visible,
+.bd-open:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+
+.bd-stage {
+  position: relative;
+  flex: none;
+  height: 13rem;
+  overflow: hidden;
+  border-block: 1px solid var(--cv-line);
+  background: radial-gradient(circle at 50% 35%, #f4f7fb, #cfd8e3);
+}
+:root[data-theme="dark"] .bd-stage { background: radial-gradient(circle at 50% 35%, #313a49, #11151d); }
+.bd-stage > p { padding: 1rem; }
+.bd-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.bd-canvas:active { cursor: grabbing; }
+.bd-loading .bd-stage::after {
+  content: "Loading the board…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #4a5568;
+}
+.bd-label,
+.bd-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border-radius: 0.35rem;
+  background: rgba(13, 17, 32, 0.88);
+  color: #fff;
+  white-space: nowrap;
+}
+.bd-label {
+  padding: 0.05rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.bd-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 0.55rem;
+  background: rgba(13, 17, 32, 0.88);
+}
+.bd-tip {
+  z-index: 1;
+  display: grid;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.76rem;
+}
+
+.bd-body {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.8rem 0.8rem;
+}
+.bd-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.bd-row .bd-button { margin-left: auto; }
+.bd-leds {
+  display: inline-flex;
+  gap: 0.28rem;
+}
+.bd-leds i {
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 50%;
+}
+.bd-leds i[data-on] {
+  border-color: #12a150;
+  background: #2fd673;
+  box-shadow: 0 0 0.4rem #2fd673;
+}
+.bd .bd-value {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.78rem;
+  color: var(--sl-color-gray-3);
+}
+.bd-step {
+  font: 600 0.92rem/1.35 var(--bn-font-display);
+  color: var(--sl-color-white);
+}
+.bd-note {
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.45rem;
+  background: var(--cv-card);
+  color: var(--sl-color-white);
+}
+.bd-keys {
+  display: flex;
+  gap: 0.45rem;
+}
+.bd-key {
+  flex: 0 1 10rem;
+  padding: 0.4rem 0.5rem;
+  border-bottom-width: 3px;
+  touch-action: none;
+  user-select: none;
+}
+.bd-key[data-down] {
+  border-bottom-width: 1px;
+  margin-top: 2px;
+  background: var(--sl-color-accent-low);
+}
+.bd-connect { justify-self: start; }
+
+.bd-switches summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.bd-switches fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.bd-switches legend { font-weight: 600; color: var(--sl-color-white); }
+.bd-switches label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.bd-switches p {
+  flex-basis: 100%;
+  color: var(--sl-color-gray-3);
+}
+
+/* Large: over the page */
+.bd-large {
+  inset: 1.2rem;
+  width: auto;
+  max-height: none;
+  z-index: 100;
+}
+.bd-large .bd-stage {
+  flex: 1 1 24rem;
+  min-height: 14rem;
+}
+
+/* In the text of the reference page */
+.bd-inline:not(.bd-large) {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  width: 100%;
+  max-height: none;
+  margin: 1.25rem 0;
+  box-shadow: none;
+}
+.bd-inline:not(.bd-large) .bd-stage { height: min(30rem, 70vh, 65vw); }
+
+.bd-open {
+  position: fixed;
+  z-index: 5;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 2rem;
+  background: var(--sl-color-white);
+  color: var(--sl-color-black);
+  box-shadow: var(--cv-shadow);
+  font: 600 0.85rem var(--sl-font);
+  cursor: pointer;
+}
+.bd-open[hidden] { display: none; }
+
+@media (min-width: 72rem) {
+  /* The panel has the lower part of the right column, the contents scroll above it. */
+  .bd:not(.bd-large, .bd-inline) {
+    right: 0.75rem;
+    width: clamp(16rem, calc(var(--bd-column, 20rem) - 1.5rem), 27rem);
+  }
+  .bd-beside .right-sidebar { padding-bottom: 31rem; }
+}
+@media (max-width: 71.99rem) {
+  .bd:not(.bd-large, .bd-inline) {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 72vh;
+    border-radius: 0.9rem 0.9rem 0 0;
+  }
+  /* Above the bar of the workbench */
+  body:has(.wb-bar) .bd-open { bottom: 4.5rem; }
+}

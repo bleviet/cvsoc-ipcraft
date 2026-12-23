@@ -39,7 +39,7 @@ export const phases = [
   { id: "p05", tag: "05", title: "The ARM processor", track: "cpu", cores: [],
     summary: "The same core with the ARM processor, without an operating system.",
     folders: ["05_hps_led"] },
-  { id: "p06", tag: "06", title: "Interrupts: Nios II", track: "cpu", cores: ["button_controller"],
+  { id: "p06", tag: "06", title: "Interrupts: Nios II", track: "cpu", cores: ["button_controller", "virtual_buttons"],
     summary: "A core that interrupts the processor.",
     folders: ["06_nios2_interrupts"] },
   { id: "p06b", tag: "06b", title: "Interrupts: Nios V", track: "cpu", cores: [],
@@ -112,8 +112,11 @@ export const sections = [
   {
     id: "reference",
     label: "Reference",
-    blurb: "The cores and their registers.",
-    groups: [{ id: "cores", label: "IP cores" }],
+    blurb: "The board, the cores and their registers.",
+    groups: [
+      { id: "board", label: "Board" },
+      { id: "cores", label: "IP cores" },
+    ],
   },
 ];
 
@@ -150,12 +153,14 @@ export const pages = [
   // ── Explanation ──────────────────────────────────────────────────────────
   { src: "docs/explanation_with_and_without_ipcraft.md", section: "explanation", group: "general", slug: "with-and-without-ipcraft", label: "With and without IPCraft" },
   { src: "docs/explanation_architecture.md", section: "explanation", group: "general", slug: "architecture", label: "Architecture" },
+  { src: "docs/explanation_live_view.md", section: "explanation", group: "general", slug: "live-view", label: "The board in the browser" },
   { src: "18_gige_camera/doc/engineering-notebook.md", section: "explanation", group: "camera", slug: "camera-notebook", label: "Engineering notebook", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-001-gvsp-packetization.md", section: "explanation", group: "camera", slug: "adr-001-gvsp-packetization", label: "ADR-001: GVSP packetization", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-008-frame-write-path.md", section: "explanation", group: "camera", slug: "adr-008-frame-write-path", label: "ADR-008: Frame write path", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-009-sensor-i2c.md", section: "explanation", group: "camera", slug: "adr-009-sensor-i2c", label: "ADR-009: Sensor I²C", phase: "p18" },
 
   // ── Reference ────────────────────────────────────────────────────────────
+  { src: "docs/reference_the_board.md", section: "reference", group: "board", slug: "the-board", label: "The board" },
   { src: "ip/README.md", section: "reference", group: "cores", slug: "ip-library", label: "The IP library" },
   { src: "ip/led_controller/docs/led_controller_registers.md", section: "reference", group: "cores", slug: "led-controller-registers", label: "led_controller", phase: "p04" },
   { src: "ip/button_controller/docs/button_controller_registers.md", section: "reference", group: "cores", slug: "button-controller-registers", label: "button_controller", phase: "p06" },

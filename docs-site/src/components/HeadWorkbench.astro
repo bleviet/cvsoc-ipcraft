@@ -1,10 +1,12 @@
 ---
 // Head of the local workbench site (WORKBENCH=1): the normal head plus the
 // step cards. The public site never loads this. See ../../../workbench.
+// The meta tag tells the 3D board that it can show the real one.
 import Head from "./Head.astro";
 ---
 
 <Head><slot /></Head>
+<meta name="workbench" content="1" />
 
 <script>
   import { startWorkbench } from "../scripts/workbench";

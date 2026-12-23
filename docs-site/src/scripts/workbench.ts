@@ -391,6 +391,7 @@ class Bench {
     }
     if (this.bar) this.showBar(steps);
     this.showPath(state);
+    document.dispatchEvent(new CustomEvent("wb-state", { detail: state })); // for the board
   }
 
   /** The bar at the bottom: one dot per step, and the step to do next. */

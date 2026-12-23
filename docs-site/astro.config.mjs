@@ -39,7 +39,7 @@ export default defineConfig({
         "IP cores described in YAML with IPCraft, on the Cyclone V SoC of the DE10-Nano: from a blinking LED to Linux with network updates.",
       logo: { src: "./src/logo.svg", alt: "" },
       favicon: "/favicon.svg",
-      customCss: ["./src/styles/bahonavi.css", "./src/styles/cvsoc.css", ...(workbench ? ["./src/styles/workbench.css"] : [])],
+      customCss: ["./src/styles/bahonavi.css", "./src/styles/cvsoc.css", "./src/styles/board.css", ...(workbench ? ["./src/styles/workbench.css"] : [])],
       social: repoUrl ? [{ icon: "github", label: "GitHub", href: repoUrl }] : [],
       components: {
         // Light by default; the theme picker still offers Dark and Auto.
