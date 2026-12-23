@@ -1,0 +1,91 @@
+{
+  "page": "tutorials/12-zephyr-led",
+  "source": "12_zephyr_led/README.md",
+  "phase": "p12",
+  "checks": ["zephyr", "openocd", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the application",
+      "note": "Downloads Zephyr at the first run, about 800 MB.",
+      "dir": "12_zephyr_led",
+      "target": "build",
+      "sources": [
+        "12_zephyr_led/app/src/*",
+        "12_zephyr_led/app/*.*",
+        "12_zephyr_led/app/boards/*",
+        "ip/led_controller/sw/*.h"
+      ],
+      "outputs": ["12_zephyr_led/build/zephyr/zephyr.elf"],
+      "stages": "west",
+      "locks": ["12_zephyr_led"]
+    },
+    {
+      "id": "card",
+      "kind": "manual",
+      "title": "Start Linux from the SD card",
+      "note": "The image of phase 10 or a later phase. Switch the board off and on, then wait for the login prompt: Linux loads the FPGA design that Zephyr uses."
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "12_zephyr_led",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "flash",
+      "title": "Load and start Zephyr",
+      "note": "Stops Linux and loads Zephyr into the DDR3. Nothing is written to the SD card.",
+      "dir": "12_zephyr_led",
+      "target": "flash",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["12_zephyr_led/build/zephyr/zephyr.elf"],
+      "expect": "Zephyr is running",
+      "expect_missing": "Zephyr was not started.",
+      "locks": ["jtag", "12_zephyr_led"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["flash"],
+      "question": "Do the LEDs show a pattern, and does HPS_KEY select the next one?",
+      "if_no": "Start Linux from the SD card first, so that the FPGA has the design of phase 05. Then load Zephyr again."
+    },
+    {
+      "id": "debug",
+      "title": "Debug Zephyr with GDB",
+      "note": "Loads Zephyr again and stops at main(). Stop the debugger before you load anything else.",
+      "dir": "12_zephyr_led",
+      "target": "debug",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "terminal": true,
+      "ready": "Breakpoint 1, ",
+      "locks": ["jtag", "12_zephyr_led"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ],
+      "try": ["break led_thread", "print patterns", "continue", "backtrace 2", "delete", "detach"]
+    }
+  ]
+}

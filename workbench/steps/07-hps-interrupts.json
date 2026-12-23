@@ -1,0 +1,96 @@
+{
+  "page": "tutorials/07-hps-interrupts",
+  "source": "07_hps_interrupts/README.md",
+  "phase": "p07",
+  "checks": ["quartus", "tools", "openocd", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the program",
+      "note": "Creates the HPS system in Platform Designer, compiles the FPGA design, checks its timing and builds the ARM program.",
+      "dir": "07_hps_interrupts",
+      "target": "all",
+      "sources": [
+        "07_hps_interrupts/project.tcl",
+        "07_hps_interrupts/hdl/*",
+        "07_hps_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl",
+        "07_hps_interrupts/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h",
+        "common/software/hps/*"
+      ],
+      "outputs": ["07_hps_interrupts/build/de10_nano.sof", "07_hps_interrupts/build/app/hps_interrupts.elf"],
+      "reports": "07_hps_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["07_hps_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "07_hps_interrupts",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Stops the ARM cores, then loads the design. A running Linux ends here.",
+      "dir": "07_hps_interrupts",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["07_hps_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "07_hps_interrupts"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Restarts the ARM cores and loads the program over JTAG.",
+      "dir": "07_hps_interrupts",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["07_hps_interrupts/build/app/hps_interrupts.elf"],
+      "expect": "is running\\.",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "07_hps_interrupts"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["07_hps_interrupts/build/app/hps_interrupts.elf"],
+      "question": "Does KEY0 rotate the pattern, and does KEY1 count its presses?",
+      "if_no": "Program the FPGA, then load the program again."
+    }
+  ]
+}

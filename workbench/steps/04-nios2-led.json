@@ -1,0 +1,94 @@
+{
+  "page": "tutorials/04-nios2-led",
+  "source": "04_nios2_led/README.md",
+  "phase": "p04",
+  "checks": ["quartus23", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the firmware",
+      "note": "Creates the Nios II system in Platform Designer, compiles the FPGA design, checks its timing and builds the program.",
+      "dir": "04_nios2_led",
+      "target": "all",
+      "sources": [
+        "04_nios2_led/project.tcl",
+        "04_nios2_led/hdl/*",
+        "04_nios2_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "04_nios2_led/software/app/*",
+        "ip/led_controller/sw/*.h"
+      ],
+      "outputs": ["04_nios2_led/build/de10_nano.sof", "04_nios2_led/build/app/nios2_led.elf"],
+      "reports": "04_nios2_led/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["04_nios2_led"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "04_nios2_led",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "04_nios2_led",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["04_nios2_led/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "04_nios2_led"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Loads the program into the memory of the processor and starts it.",
+      "dir": "04_nios2_led",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["04_nios2_led/build/app/nios2_led.elf"],
+      "expect": "Starting processor",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "04_nios2_led"],
+      "hints": [
+        {
+          "match": "no Nios II processors|No Nios II",
+          "text": "The FPGA has no Nios II design. Program the FPGA first."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["04_nios2_led/build/app/nios2_led.elf"],
+      "question": "Do the LEDs fill up from the right, empty again and blink?",
+      "if_no": "Load the program again. If you programmed the FPGA since then, the program is gone."
+    }
+  ]
+}

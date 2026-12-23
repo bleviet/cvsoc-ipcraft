@@ -1,0 +1,93 @@
+{
+  "page": "tutorials/05-hps-led",
+  "source": "05_hps_led/README.md",
+  "phase": "p05",
+  "checks": ["quartus", "tools", "openocd", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the program",
+      "note": "Creates the HPS system in Platform Designer, compiles the FPGA design, checks its timing and builds the ARM program.",
+      "dir": "05_hps_led",
+      "target": "all",
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "05_hps_led/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "common/software/hps/*"
+      ],
+      "outputs": ["05_hps_led/build/de10_nano.sof", "05_hps_led/build/app/hps_led.elf"],
+      "reports": "05_hps_led/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["05_hps_led"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "05_hps_led",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Stops the ARM cores, then loads the design. A running Linux ends here.",
+      "dir": "05_hps_led",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["05_hps_led/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "05_hps_led"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Restarts the ARM cores and loads the program over JTAG.",
+      "dir": "05_hps_led",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["05_hps_led/build/app/hps_led.elf"],
+      "expect": "is running\\.",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "05_hps_led"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["05_hps_led/build/app/hps_led.elf"],
+      "question": "Do the LEDs fill up from the right, empty again and blink?",
+      "if_no": "Program the FPGA, then load the program again."
+    }
+  ]
+}

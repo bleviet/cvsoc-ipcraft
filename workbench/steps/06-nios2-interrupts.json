@@ -1,0 +1,97 @@
+{
+  "page": "tutorials/06-nios2-interrupts",
+  "source": "06_nios2_interrupts/README.md",
+  "phase": "p06",
+  "checks": ["quartus23", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the firmware",
+      "note": "Creates the Nios II system in Platform Designer, compiles the FPGA design, checks its timing and builds the program.",
+      "dir": "06_nios2_interrupts",
+      "target": "all",
+      "sources": [
+        "06_nios2_interrupts/project.tcl",
+        "06_nios2_interrupts/hdl/*",
+        "06_nios2_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl",
+        "06_nios2_interrupts/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h"
+      ],
+      "outputs": ["06_nios2_interrupts/build/de10_nano.sof", "06_nios2_interrupts/build/app/nios2_interrupts.elf"],
+      "reports": "06_nios2_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["06_nios2_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "06_nios2_interrupts",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "06_nios2_interrupts",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["06_nios2_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "06_nios2_interrupts"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Loads the program into the memory of the processor and starts it.",
+      "dir": "06_nios2_interrupts",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["06_nios2_interrupts/build/app/nios2_interrupts.elf"],
+      "expect": "Starting processor",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "06_nios2_interrupts"],
+      "hints": [
+        {
+          "match": "no Nios II processors|No Nios II",
+          "text": "The FPGA has no Nios II design. Program the FPGA first."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["06_nios2_interrupts/build/app/nios2_interrupts.elf"],
+      "question": "Does KEY0 rotate the pattern, and does KEY1 count its presses?",
+      "if_no": "Program the FPGA, then load the program again."
+    }
+  ]
+}

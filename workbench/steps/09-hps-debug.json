@@ -1,0 +1,108 @@
+{
+  "page": "tutorials/09-hps-debug",
+  "source": "09_hps_debug/README.md",
+  "phase": "p09",
+  "checks": ["quartus", "tools", "openocd", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the program",
+      "note": "The design of phase 07 is built there if necessary.",
+      "dir": "09_hps_debug",
+      "target": "all",
+      "sources": [
+        "07_hps_interrupts/project.tcl",
+        "07_hps_interrupts/hdl/*",
+        "07_hps_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl",
+        "09_hps_debug/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h",
+        "common/software/hps/*"
+      ],
+      "outputs": ["07_hps_interrupts/build/de10_nano.sof", "09_hps_debug/build/app/hps_debug.elf"],
+      "reports": "07_hps_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["09_hps_debug", "07_hps_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "09_hps_debug",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Stops the ARM cores, then loads the design. A running Linux ends here.",
+      "dir": "09_hps_debug",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["07_hps_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "09_hps_debug", "07_hps_interrupts"]
+    },
+    {
+      "id": "server",
+      "title": "Start the GDB server",
+      "note": "Runs until you stop it. Keep it running while you use GDB.",
+      "dir": "09_hps_debug",
+      "target": "gdb-server",
+      "needs": ["program"],
+      "usb": true,
+      "service": true,
+      "ready": "Listening on port 3333",
+      "locks": ["jtag"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "gdb",
+      "title": "Debug the program",
+      "note": "Loads the program, stops at the first breakpoint and waits for your commands.",
+      "dir": "09_hps_debug",
+      "target": "gdb",
+      "needs": ["server"],
+      "terminal": true,
+      "ready": "^\\(gdb\\)|Breakpoint 1, ",
+      "locks": ["09_hps_debug-gdb"],
+      "try": [
+        "next-pattern",
+        "print/x debug_state",
+        "backtrace",
+        "disable 2",
+        "hbreak button_isr",
+        "continue",
+        "inspect-gic",
+        "inspect-buttons",
+        "finish"
+      ]
+    }
+  ]
+}

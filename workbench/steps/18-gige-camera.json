@@ -1,0 +1,233 @@
+{
+  "page": "tutorials/18-gige-camera",
+  "source": "18_gige_camera/README.md",
+  "phase": "p18",
+  "checks": ["quartus", "tools", "ghdl"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "test",
+      "title": "Test the camera program",
+      "note": "Runs on this computer, no board needed.",
+      "dir": "18_gige_camera",
+      "target": "test",
+      "sources": ["18_gige_camera/software/*/*", "18_gige_camera/client/*.py"],
+      "locks": ["18_gige_camera-host", "gvcp-port"]
+    },
+    {
+      "id": "sim",
+      "title": "Start the simulated camera",
+      "note": "Runs on this computer until you stop it.",
+      "dir": "18_gige_camera",
+      "target": "sim",
+      "sources": ["18_gige_camera/software/camd/*"],
+      "service": true,
+      "ready": "GVCP on UDP",
+      "locks": ["gvcp-port"]
+    },
+    {
+      "id": "viewer",
+      "title": "Start the viewer",
+      "note": "Runs until you stop it. Select a test pattern as the source.",
+      "dir": "18_gige_camera",
+      "target": "viewer",
+      "needs": ["sim"],
+      "args": {"VIEWER_ARGS": "--no-browser"},
+      "service": true,
+      "ready": "Viewer: ",
+      "link": {"url": "http://localhost:8018", "label": "Open the viewer"},
+      "locks": ["viewer"]
+    },
+    {
+      "id": "verify",
+      "title": "Check the pixels",
+      "note": "Compares every pixel of the test patterns with what they should be.",
+      "dir": "18_gige_camera",
+      "target": "verify-stream",
+      "needs": ["sim"],
+      "expect": "^PASS",
+      "expect_missing": "Not all pixels were right.",
+      "locks": ["viewer"]
+    },
+    {
+      "id": "core-test",
+      "title": "Simulate both cores",
+      "note": "Runs on this computer, no board needed.",
+      "dir": "ip",
+      "target": "test",
+      "args": {"CORE": "cam_frame_writer hdmi_preview"},
+      "sources": [
+        "ip/cam_frame_writer/rtl/*",
+        "ip/cam_frame_writer/tb/*.py",
+        "ip/hdmi_preview/rtl/*",
+        "ip/hdmi_preview/tb/*.py",
+        "ip/testing/*.py"
+      ],
+      "expect": "\\d+ passed",
+      "expect_missing": "No test ran.",
+      "locks": ["ip-test"]
+    },
+    {
+      "id": "build",
+      "title": "Build the FPGA design",
+      "note": "Creates the system in Platform Designer, compiles the design and checks its timing.",
+      "dir": "18_gige_camera",
+      "target": "check_timing",
+      "sources": [
+        "18_gige_camera/project.tcl",
+        "18_gige_camera/hdl/*",
+        "18_gige_camera/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/cam_frame_writer/rtl/*.vhd",
+        "ip/cam_frame_writer/altera/*_hw.tcl",
+        "ip/hdmi_preview/rtl/*.vhd",
+        "ip/hdmi_preview/altera/*_hw.tcl",
+        "18_gige_camera/*.tcl",
+        "18_gige_camera/*.sdc"
+      ],
+      "outputs": ["18_gige_camera/build/de10_nano.sof"],
+      "reports": "18_gige_camera/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["18_gige_camera"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "rbf",
+      "title": "Convert the design for Linux",
+      "dir": "18_gige_camera",
+      "target": "rbf",
+      "needs": ["build"],
+      "sources": ["18_gige_camera/build/de10_nano.sof"],
+      "outputs": ["18_gige_camera/build/de10_nano.rbf"],
+      "locks": ["18_gige_camera"]
+    },
+    {
+      "id": "memory",
+      "kind": "manual",
+      "title": "Keep Linux away from the image memory",
+      "note": "Type these on the board. They change the boot settings on its SD card.",
+      "commands": ["mount /dev/mmcblk0p2 /mnt", "echo 'extra_args=mem=960M' > /mnt/uEnv.txt", "umount /mnt && reboot"]
+    },
+    {
+      "id": "load",
+      "title": "Load the design into the FPGA",
+      "dir": "18_gige_camera",
+      "target": "load-fpga",
+      "args": {"BOARD": "{board}"},
+      "locks": ["18_gige_camera"],
+      "hints": [
+        {
+          "match": "Permission denied",
+          "text": "The board does not know your SSH key yet. Do the step “Set up SSH” first (phase 11)."
+        },
+        {
+          "match": "REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed",
+          "text": "The board has a new SD card image and so a new key. Remove the old one: ssh-keygen -R <board address>"
+        },
+        {
+          "match": "No route to host|timed out|Could not resolve|Network is unreachable|Connection refused",
+          "text": "The board cannot be reached. Check its address and the network cable."
+        }
+      ],
+      "note": "Copies it to the RAM of the board and loads it, until the next restart. The SD card stays unchanged.",
+      "needs": ["rbf"],
+      "expect": "0x43564333 \\(",
+      "expect_missing": "The FPGA did not answer as the camera core."
+    },
+    {
+      "id": "sensor",
+      "title": "Check the camera board",
+      "dir": "18_gige_camera",
+      "target": "sensor-test",
+      "args": {"BOARD": "{board}"},
+      "locks": ["18_gige_camera"],
+      "hints": [
+        {
+          "match": "Permission denied",
+          "text": "The board does not know your SSH key yet. Do the step “Set up SSH” first (phase 11)."
+        },
+        {
+          "match": "REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed",
+          "text": "The board has a new SD card image and so a new key. Remove the old one: ssh-keygen -R <board address>"
+        },
+        {
+          "match": "No route to host|timed out|Could not resolve|Network is unreachable|Connection refused",
+          "text": "The board cannot be reached. Check its address and the network cable."
+        }
+      ],
+      "needs": ["load"]
+    },
+    {
+      "id": "camera",
+      "title": "Start the camera program",
+      "dir": "18_gige_camera",
+      "target": "run-camd",
+      "args": {"BOARD": "{board}"},
+      "locks": ["18_gige_camera"],
+      "hints": [
+        {
+          "match": "Permission denied",
+          "text": "The board does not know your SSH key yet. Do the step “Set up SSH” first (phase 11)."
+        },
+        {
+          "match": "REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed",
+          "text": "The board has a new SD card image and so a new key. Remove the old one: ssh-keygen -R <board address>"
+        },
+        {
+          "match": "No route to host|timed out|Could not resolve|Network is unreachable|Connection refused",
+          "text": "The board cannot be reached. Check its address and the network cable."
+        }
+      ],
+      "needs": ["load"],
+      "expect": "GVCP on UDP",
+      "expect_missing": "The camera program did not start."
+    },
+    {
+      "id": "verify-board",
+      "title": "Check the pixels from the board",
+      "note": "The FPGA makes test patterns, and every pixel is compared with what it should be.",
+      "dir": "18_gige_camera",
+      "target": "verify-stream",
+      "args": {"BOARD": "{board}"},
+      "needs": ["camera"],
+      "expect": "^PASS",
+      "expect_missing": "Not all pixels were right.",
+      "locks": ["viewer"],
+      "hints": [
+        {
+          "match": "no ack for command",
+          "text": "The board did not answer. Check its address and the network cable, and start the camera program again."
+        }
+      ]
+    },
+    {
+      "id": "viewer-board",
+      "title": "View the camera",
+      "dir": "18_gige_camera",
+      "target": "viewer",
+      "args": {"BOARD": "{board}", "VIEWER_ARGS": "--no-browser"},
+      "locks": ["viewer"],
+      "hints": [
+        {
+          "match": "no response from|timeout|timed out|No answer",
+          "text": "The board did not answer. Check its address, the network cable, and that it runs the SD card of this phase."
+        }
+      ],
+      "note": "Runs until you stop it.",
+      "needs": ["camera"],
+      "service": true,
+      "ready": "Viewer: ",
+      "link": {"url": "http://localhost:8018", "label": "Open the viewer"}
+    }
+  ]
+}

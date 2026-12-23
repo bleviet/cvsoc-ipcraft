@@ -1,0 +1,110 @@
+{
+  "page": "tutorials/06b-niosv-interrupts",
+  "source": "06b_niosv_interrupts/README.md",
+  "phase": "p06b",
+  "checks": ["quartus25", "riscv", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "hardware",
+      "title": "Build the hardware",
+      "note": "Creates the Nios V system, compiles the FPGA design and checks its timing.",
+      "dir": "06b_niosv_interrupts",
+      "target": "check_timing",
+      "sources": [
+        "06b_niosv_interrupts/project.tcl",
+        "06b_niosv_interrupts/hdl/*",
+        "06b_niosv_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["06b_niosv_interrupts/build/de10_nano.sof"],
+      "reports": "06b_niosv_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["06b_niosv_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "app",
+      "title": "Build the software",
+      "note": "Needs the RISC-V compiler. Without it you can still build and program the hardware.",
+      "dir": "06b_niosv_interrupts",
+      "target": "app",
+      "needs": ["hardware"],
+      "sources": [
+        "06b_niosv_interrupts/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h",
+        "common/software/niosv_shell/*"
+      ],
+      "outputs": ["06b_niosv_interrupts/build/app/build/niosv_interrupts.elf"],
+      "locks": ["06b_niosv_interrupts"]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "06b_niosv_interrupts",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "06b_niosv_interrupts",
+      "target": "program-sof",
+      "needs": ["hardware", "usb"],
+      "usb": true,
+      "sources": ["06b_niosv_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "06b_niosv_interrupts"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Loads the program into the memory of the processor and starts it.",
+      "dir": "06b_niosv_interrupts",
+      "target": "download-elf",
+      "needs": ["app", "program"],
+      "usb": true,
+      "sources": ["06b_niosv_interrupts/build/app/build/niosv_interrupts.elf"],
+      "expect": "[Dd]ownload|Loading",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "06b_niosv_interrupts"],
+      "hints": [
+        {
+          "match": "no Nios II processors|No Nios II",
+          "text": "The FPGA has no Nios II design. Program the FPGA first."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["06b_niosv_interrupts/build/app/build/niosv_interrupts.elf"],
+      "question": "Does KEY0 rotate the pattern, and does KEY1 count its presses?",
+      "if_no": "Program the FPGA, then load the program again."
+    }
+  ]
+}

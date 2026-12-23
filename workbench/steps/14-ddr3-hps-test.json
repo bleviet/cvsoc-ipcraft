@@ -1,0 +1,99 @@
+{
+  "page": "tutorials/14-ddr3-hps-test",
+  "source": "14_ddr3_hps_test/README.md",
+  "phase": "p14",
+  "checks": ["quartus", "tools", "openocd", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "card",
+      "kind": "manual",
+      "title": "Insert an SD card with U-Boot",
+      "note": "The image of phase 10 or a later phase. Nothing is written to it."
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the program",
+      "note": "The design of phase 05 is built there if necessary.",
+      "dir": "14_ddr3_hps_test",
+      "target": "all",
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "14_ddr3_hps_test/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "common/software/hps/*"
+      ],
+      "outputs": ["05_hps_led/build/de10_nano.sof", "14_ddr3_hps_test/build/app/ddr3_hps_test.elf"],
+      "reports": "05_hps_led/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["14_ddr3_hps_test", "05_hps_led"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "14_ddr3_hps_test",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Stops the ARM cores, then loads the design. A running Linux ends here.",
+      "dir": "14_ddr3_hps_test",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["05_hps_led/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "14_ddr3_hps_test", "05_hps_led"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Restarts the ARM cores, waits until U-Boot has set up the DDR3, and loads the program there.",
+      "dir": "14_ddr3_hps_test",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["14_ddr3_hps_test/build/app/ddr3_hps_test.elf"],
+      "expect": "is running\\.",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "14_ddr3_hps_test", "05_hps_led"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["14_ddr3_hps_test/build/app/ddr3_hps_test.elf"],
+      "question": "After about a minute, are all eight LEDs on?",
+      "if_no": "One blinking LED names the test that failed, see the table below. If a light still moves, the test is running."
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "page": "tutorials/17-opcua-hps-led",
+  "source": "17_opcua_hps_led/README.md",
+  "phase": "p17",
+  "checks": ["quartus", "buildroot"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "test",
+      "title": "Test the server on this computer",
+      "note": "Simulated LEDs, no board needed.",
+      "dir": "17_opcua_hps_led",
+      "target": "test",
+      "sources": ["17_opcua_hps_led/software/led_opcua_server/*", "17_opcua_hps_led/client/*.py"],
+      "locks": ["opcua-port"]
+    },
+    {
+      "id": "compare",
+      "title": "Compare the protocols",
+      "dir": "17_opcua_hps_led",
+      "target": "compare",
+      "sources": ["17_opcua_hps_led/client/compare_protocols.py"],
+      "locks": ["17_opcua_hps_led-compare"]
+    },
+    {
+      "id": "sim",
+      "title": "Start the simulated server",
+      "note": "Runs on this computer until you stop it.",
+      "dir": "17_opcua_hps_led",
+      "target": "sim",
+      "sources": ["17_opcua_hps_led/software/led_opcua_server/*"],
+      "service": true,
+      "ready": "opc\\.tcp|[Ll]istening",
+      "locks": ["opcua-port"]
+    },
+    {
+      "id": "browse",
+      "title": "Browse the address space",
+      "dir": "17_opcua_hps_led",
+      "target": "browse",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["17_opcua_hps_led-browse"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Write the LED pattern",
+      "dir": "17_opcua_hps_led",
+      "target": "write",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost", "VAL": "{pattern}"},
+      "locks": ["17_opcua_hps_led-write"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    },
+    {
+      "id": "read",
+      "title": "Read the LED pattern",
+      "dir": "17_opcua_hps_led",
+      "target": "read",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["17_opcua_hps_led-read"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    },
+    {
+      "id": "call",
+      "title": "Call the method that inverts the LEDs",
+      "dir": "17_opcua_hps_led",
+      "target": "call",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["17_opcua_hps_led-call"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    },
+    {
+      "id": "subscribe",
+      "title": "Subscribe to changes",
+      "dir": "17_opcua_hps_led",
+      "target": "subscribe",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["17_opcua_hps_led-subscribe"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ],
+      "note": "Waits for changes. Click “Write the LED pattern” meanwhile."
+    },
+    {
+      "id": "rbf",
+      "title": "Prepare the FPGA design",
+      "note": "Converts the design of phase 05 for Linux. If it was not built yet, it is built first.",
+      "dir": "17_opcua_hps_led",
+      "target": "rbf",
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["17_opcua_hps_led/build/de10_nano.rbf"],
+      "stages": "quartus-hps",
+      "locks": ["17_opcua_hps_led", "05_hps_led"]
+    },
+    {
+      "id": "linux",
+      "title": "Build the SD card image",
+      "note": "Compiles the cross compiler, the kernel, U-Boot and the programs. The first time takes 30 to 60 minutes and about 10 GB.",
+      "dir": "17_opcua_hps_led",
+      "target": "buildroot",
+      "needs": ["rbf"],
+      "sources": [
+        "common/buildroot/de10_nano.config",
+        "common/buildroot/board/*",
+        "17_opcua_hps_led/buildroot/phase.config",
+        "17_opcua_hps_led/software/*/*.c",
+        "common/software/linux/*"
+      ],
+      "outputs": ["17_opcua_hps_led/build/buildroot/images/sdcard.img"],
+      "stages": "buildroot",
+      "locks": ["17_opcua_hps_led", "buildroot"]
+    },
+    {
+      "id": "card",
+      "kind": "manual",
+      "title": "Write the SD card",
+      "needs": ["linux"],
+      "note": "This erases the card, so you do it yourself. Find the name of the card with lsblk and check it twice.",
+      "commands": ["lsblk", "make -C 17_opcua_hps_led flash SDCARD=/dev/sdX"]
+    },
+    {
+      "id": "boot",
+      "kind": "confirm",
+      "title": "Boot the board",
+      "needs": ["card"],
+      "question": "Does Linux start and show the login prompt on the serial console?",
+      "if_no": "Check that the card is fully inserted, that MSEL is 01010, and that the terminal runs at 115200 baud."
+    },
+    {
+      "id": "browse-board",
+      "title": "Browse the board",
+      "dir": "17_opcua_hps_led",
+      "target": "browse",
+      "args": {"BOARD": "{board}"},
+      "locks": ["17_opcua_hps_led-board"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    },
+    {
+      "id": "write-board",
+      "title": "Write the LEDs of the board",
+      "dir": "17_opcua_hps_led",
+      "target": "write",
+      "args": {"BOARD": "{board}", "VAL": "{pattern}"},
+      "locks": ["17_opcua_hps_led-board"],
+      "hints": [
+        {
+          "match": "Connection refused|timed out|No route to host|unreachable",
+          "text": "No server answered. Start the simulated server, or check the address of the board."
+        }
+      ]
+    }
+  ]
+}

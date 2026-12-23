@@ -1,0 +1,108 @@
+{
+  "page": "tutorials/15-ddr3-fpga-hps",
+  "source": "15_ddr3_fpga_hps/README.md",
+  "phase": "p15",
+  "checks": ["quartus", "tools", "openocd", "usb", "ghdl"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the program",
+      "note": "Creates the HPS system in Platform Designer, compiles the FPGA design, checks its timing and builds the ARM program.",
+      "dir": "15_ddr3_fpga_hps",
+      "target": "all",
+      "sources": [
+        "15_ddr3_fpga_hps/project.tcl",
+        "15_ddr3_fpga_hps/hdl/*",
+        "15_ddr3_fpga_hps/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/ddr3_test_master/rtl/*.vhd",
+        "ip/ddr3_test_master/altera/*_hw.tcl",
+        "15_ddr3_fpga_hps/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/ddr3_test_master/sw/*.h",
+        "common/software/hps/*"
+      ],
+      "outputs": ["15_ddr3_fpga_hps/build/de10_nano.sof", "15_ddr3_fpga_hps/build/app/ddr3_fpga_hps.elf"],
+      "reports": "15_ddr3_fpga_hps/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["15_ddr3_fpga_hps"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "15_ddr3_fpga_hps",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Stops the ARM cores, then loads the design. A running Linux ends here.",
+      "dir": "15_ddr3_fpga_hps",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["15_ddr3_fpga_hps/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "15_ddr3_fpga_hps"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Restarts the ARM cores, waits until U-Boot has set up the DDR3, and loads the program there.",
+      "dir": "15_ddr3_fpga_hps",
+      "target": "download-elf",
+      "needs": ["program"],
+      "usb": true,
+      "sources": ["15_ddr3_fpga_hps/build/app/ddr3_fpga_hps.elf"],
+      "expect": "is running\\.",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "15_ddr3_fpga_hps"],
+      "hints": [
+        {
+          "match": "HPS bus hangs|HPS did not",
+          "text": "Unplug the power of the board for a few seconds, then program the board and load the software again."
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["15_ddr3_fpga_hps/build/app/ddr3_fpga_hps.elf"],
+      "question": "Are all eight LEDs on after a few seconds?",
+      "if_no": "If some LEDs blink, the check of that step failed, see the table above."
+    },
+    {
+      "id": "core-test",
+      "title": "Simulate the core",
+      "note": "Runs on this computer, no board needed.",
+      "dir": "ip",
+      "target": "test",
+      "args": {"CORE": "ddr3_test_master"},
+      "sources": ["ip/ddr3_test_master/rtl/*", "ip/ddr3_test_master/tb/*.py", "ip/testing/*.py"],
+      "expect": "\\d+ passed",
+      "expect_missing": "No test ran.",
+      "locks": ["ip-test"]
+    }
+  ]
+}

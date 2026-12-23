@@ -1,0 +1,14 @@
+---
+// Starlight's Head plus the diagram scripts. Many pages draw diagrams in
+// ```mermaid fences; prepare-content.mjs turns those into <pre class="mermaid">.
+// Mermaid is bundled with the site (no CDN) and loaded only on pages that
+// have a diagram. See src/scripts/mermaid.ts and src/scripts/diagram-zoom.ts.
+import Default from "@astrojs/starlight/components/Head.astro";
+---
+
+<Default><slot /></Default>
+
+<script>
+  import { renderDiagrams } from "../scripts/mermaid";
+  renderDiagrams();
+</script>

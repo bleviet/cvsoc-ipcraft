@@ -1,0 +1,116 @@
+{
+  "page": "tutorials/04b-niosv-led",
+  "source": "04b_niosv_led/README.md",
+  "phase": "p04b",
+  "checks": ["quartus25", "riscv", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "hardware",
+      "title": "Build the hardware",
+      "note": "Creates the Nios V system, compiles the FPGA design and checks its timing.",
+      "dir": "04b_niosv_led",
+      "target": "check_timing",
+      "sources": [
+        "04b_niosv_led/project.tcl",
+        "04b_niosv_led/hdl/*",
+        "04b_niosv_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["04b_niosv_led/build/de10_nano.sof"],
+      "reports": "04b_niosv_led/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["04b_niosv_led"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "app",
+      "title": "Build the software",
+      "note": "Needs the RISC-V compiler. Without it you can still build and program the hardware.",
+      "dir": "04b_niosv_led",
+      "target": "app",
+      "needs": ["hardware"],
+      "sources": ["04b_niosv_led/software/app/*", "ip/led_controller/sw/*.h", "common/software/niosv_shell/*"],
+      "outputs": ["04b_niosv_led/build/app/build/niosv_led.elf"],
+      "locks": ["04b_niosv_led"]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "04b_niosv_led",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "04b_niosv_led",
+      "target": "program-sof",
+      "needs": ["hardware", "usb"],
+      "usb": true,
+      "sources": ["04b_niosv_led/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "04b_niosv_led"]
+    },
+    {
+      "id": "download",
+      "title": "Load and start the program",
+      "note": "Loads the program into the memory of the processor and starts it.",
+      "dir": "04b_niosv_led",
+      "target": "download-elf",
+      "needs": ["app", "program"],
+      "usb": true,
+      "sources": ["04b_niosv_led/build/app/build/niosv_led.elf"],
+      "expect": "[Dd]ownload|Loading",
+      "expect_missing": "The program was not started.",
+      "locks": ["jtag", "04b_niosv_led"],
+      "hints": [
+        {
+          "match": "no Nios II processors|No Nios II",
+          "text": "The FPGA has no Nios II design. Program the FPGA first."
+        }
+      ]
+    },
+    {
+      "id": "terminal",
+      "title": "Open the terminal",
+      "note": "The command line of the program, until you stop it.",
+      "dir": "04b_niosv_led",
+      "target": "terminal",
+      "needs": ["download"],
+      "usb": true,
+      "terminal": true,
+      "ready": "juart-terminal: |led>|Use the IDE stop button|Ctrl",
+      "locks": ["jtag"],
+      "try": ["help", "led.control 0xaa", "led.toggle 0", "led.status", "led.cycle on"]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["download"],
+      "sources": ["04b_niosv_led/build/app/build/niosv_led.elf"],
+      "question": "Do the LEDs show the patterns of phase 04, and do they follow your commands?",
+      "if_no": "Load the program again. If you programmed the FPGA since then, the program is gone."
+    }
+  ]
+}

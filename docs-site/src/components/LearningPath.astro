@@ -1,0 +1,113 @@
+---
+// The learning path: the phases on the left, the selected phase on the right
+// with its tutorial, explanation, how-to guides and project pages. Built from
+// pages.mjs. The selected phase is kept in the URL (#phase-p05).
+import { phaseRows, tracks } from "../lib/phases.mjs";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const rows = phaseRows(base);
+const groups = tracks.map((t) => ({ ...t, rows: rows.filter((r) => r.track?.id === t.id) })).filter((g) => g.rows.length);
+---
+
+<div class="lp not-content" id="learning-path" data-lp>
+  <div class="lp-list" role="tablist" aria-label="Phases" aria-orientation="vertical">
+    {
+      groups.map((g) => (
+        <>
+          <span class="lp-track" role="presentation">{g.label}</span>
+          {g.rows.map((r) => (
+            <button
+              type="button"
+              role="tab"
+              class="lp-item"
+              id={`tab-${r.id}`}
+              aria-controls={`phase-${r.id}`}
+              aria-selected={r.index === 0 ? "true" : "false"}
+              tabindex={r.index === 0 ? 0 : -1}
+            >
+              <span class="lp-tag" aria-hidden="true">{r.tag}</span>
+              <span class="lp-name">{r.name}</span>
+            </button>
+          ))}
+        </>
+      ))
+    }
+  </div>
+
+  {
+    rows.map((r) => (
+      <section class="lp-panel" id={`phase-${r.id}`} role="tabpanel" aria-labelledby={`tab-${r.id}`} hidden={r.index !== 0} tabindex="0">
+        <p class="lp-kicker">{r.track?.label}</p>
+        <h2 class="lp-title">{r.title}</h2>
+        <p class="lp-summary">{r.summary}</p>
+        <p class="lp-folders">
+          {r.folders.map((f) => (
+            <code>{f}/</code>
+          ))}
+          {r.cores.map((c) => (
+            <code>ip/{c}/</code>
+          ))}
+        </p>
+        {r.start && (
+          <a class="lp-start" href={r.start.href}>
+            Start the tutorial <span aria-hidden="true">→</span>
+          </a>
+        )}
+        <div class="lp-cells">
+          {r.cells
+            .filter((c) => c.items.length)
+            .map((cell) => (
+              <div class={`lp-cell kind-${cell.kind}`}>
+                <span class="lp-cell-label">{cell.label}</span>
+                <ul>
+                  {cell.items.map((p) => (
+                    <li>
+                      <a href={p.href}>{p.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </div>
+      </section>
+    ))
+  }
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-lp]")) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")!)!);
+
+    const select = (i: number, { focus = false, push = true } = {}) => {
+      i = Math.max(0, Math.min(tabs.length - 1, i));
+      tabs.forEach((t, j) => {
+        const on = i === j;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        panels[j].hidden = !on;
+      });
+      if (focus) tabs[i].focus();
+      if (push) history.replaceState(null, "", `#${panels[i].id}`);
+    };
+
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => select(i));
+      t.addEventListener("keydown", (e) => {
+        const next = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        select(next, { focus: true });
+      });
+    });
+
+    // Open the phase named in the URL, e.g. #phase-p05, without jumping down.
+    const fromHash = () => {
+      const i = panels.findIndex((p) => `#${p.id}` === location.hash);
+      if (i >= 0) select(i, { push: false });
+    };
+    fromHash();
+    if (location.hash.startsWith("#phase-")) requestAnimationFrame(() => scrollTo({ top: 0 }));
+    window.addEventListener("hashchange", fromHash);
+  }
+</script>

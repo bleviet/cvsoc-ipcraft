@@ -1,0 +1,24 @@
+---
+// The four Diátaxis sections as one quiet row of links.
+import { pages, sections, pageUrl } from "../../pages.mjs";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const cards = sections.map((s) => {
+  const list = pages.filter((p) => p.section === s.id);
+  return { ...s, count: list.length, href: base + pageUrl(list[0]) };
+});
+---
+
+<ul class="ways not-content">
+  {
+    cards.map((c) => (
+      <li class={`way way-${c.id}`}>
+        <a href={c.href}>
+          <span class="way-title">{c.label}</span>
+          <span class="way-blurb">{c.blurb}</span>
+          <span class="way-count">{c.count} {c.count === 1 ? "page" : "pages"}</span>
+        </a>
+      </li>
+    ))
+  }
+</ul>

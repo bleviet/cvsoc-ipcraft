@@ -1,0 +1,55 @@
+{
+  "page": "tutorials/13-secure-boot",
+  "source": "13_secure_boot/README.md",
+  "phase": "p13",
+  "checks": ["quartus", "buildroot"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "keys",
+      "title": "Create the keys",
+      "note": "Development keys, in build/keys/. Existing keys are kept.",
+      "dir": "13_secure_boot",
+      "target": "keys",
+      "outputs": ["13_secure_boot/build/keys/aes.key", "13_secure_boot/build/keys/dev_key.key"],
+      "locks": ["13_secure_boot"]
+    },
+    {
+      "id": "encrypt",
+      "title": "Encrypt the FPGA design",
+      "note": "With Quartus Lite this ends with an expected message: encryption needs the Standard edition.",
+      "dir": "13_secure_boot",
+      "target": "encrypt",
+      "needs": ["keys"],
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl"
+      ],
+      "expect": "Error \\(213052\\)|Encrypted design:",
+      "expect_missing": "Quartus did not try to encrypt the design.",
+      "stages": "quartus-hps",
+      "locks": ["13_secure_boot", "05_hps_led"]
+    },
+    {
+      "id": "sign",
+      "title": "Sign the Linux system",
+      "note": "Uses the image of phase 10. If it is missing, it is built first, which takes 30 to 60 minutes.",
+      "dir": "13_secure_boot",
+      "target": "sign_fit",
+      "needs": ["keys"],
+      "sources": ["13_secure_boot/fit_image.its", "10_linux_led/build/buildroot/images/zImage"],
+      "outputs": ["13_secure_boot/build/linux_signed.itb"],
+      "stages": "buildroot",
+      "locks": ["13_secure_boot", "10_linux_led", "buildroot"]
+    }
+  ]
+}

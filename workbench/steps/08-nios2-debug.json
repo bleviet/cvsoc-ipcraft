@@ -1,0 +1,103 @@
+{
+  "page": "tutorials/08-nios2-debug",
+  "source": "08_nios2_debug/README.md",
+  "phase": "p08",
+  "checks": ["quartus23", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the design and the firmware",
+      "note": "The design of phase 06 is built there if necessary.",
+      "dir": "08_nios2_debug",
+      "target": "all",
+      "sources": [
+        "06_nios2_interrupts/project.tcl",
+        "06_nios2_interrupts/hdl/*",
+        "06_nios2_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl",
+        "08_nios2_debug/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h"
+      ],
+      "outputs": ["06_nios2_interrupts/build/de10_nano.sof", "08_nios2_debug/build/app/nios2_debug.elf"],
+      "reports": "06_nios2_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["08_nios2_debug", "06_nios2_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "08_nios2_debug",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "08_nios2_debug",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["06_nios2_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "08_nios2_debug", "06_nios2_interrupts"]
+    },
+    {
+      "id": "server",
+      "title": "Start the GDB server",
+      "note": "Runs until you stop it. Keep it running while you use GDB.",
+      "dir": "08_nios2_debug",
+      "target": "gdb-server",
+      "needs": ["program"],
+      "usb": true,
+      "service": true,
+      "ready": "Listening on port|Ready for GDB|waiting for",
+      "locks": ["jtag"]
+    },
+    {
+      "id": "gdb",
+      "title": "Debug the program",
+      "note": "Loads the program, stops at the first breakpoint and waits for your commands.",
+      "dir": "08_nios2_debug",
+      "target": "gdb",
+      "needs": ["server"],
+      "terminal": true,
+      "ready": "^\\(gdb\\)|Breakpoint 1, ",
+      "locks": ["08_nios2_debug-gdb"],
+      "try": [
+        "print debug_state",
+        "backtrace",
+        "finish",
+        "inspect-leds",
+        "x/20ub &patterns",
+        "delete",
+        "break process_button",
+        "continue",
+        "inspect-buttons"
+      ]
+    }
+  ]
+}

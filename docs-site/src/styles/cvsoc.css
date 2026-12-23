@@ -1,0 +1,533 @@
+/* cvsoc additions on top of bahonavi.css: learning path, phase bar,
+   section links, Mermaid diagrams. Colours come from the Starlight tokens
+   set in bahonavi.css, so both themes follow. */
+
+:root {
+  --cv-tutorial: #ff6a3d;
+  --cv-howto: #00a6c8;
+  --cv-explanation: #b44be1;
+  --cv-reference: #3d8bfd;
+  --cv-card: var(--sl-color-gray-6);
+  --cv-line: color-mix(in srgb, var(--sl-color-gray-5) 80%, transparent);
+  --cv-shadow: 0 1.25rem 3rem rgba(0, 0, 0, 0.35);
+  --cv-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+:root[data-theme="light"] {
+  --cv-tutorial: #d1401b;
+  --cv-howto: #00728f;
+  --cv-explanation: #8a0ea8;
+  --cv-reference: #1f5fc4;
+  --cv-card: var(--sl-color-gray-7);
+  --cv-shadow: 0 1.25rem 3rem rgba(13, 17, 32, 0.1);
+}
+
+/* ── Landing page (the only page with #learning-path): less space above ── */
+.main-pane:has(#learning-path) .content-panel {
+  padding-block: 1rem;
+}
+.main-pane:has(#learning-path) .content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
+}
+.main-pane:has(#learning-path) h1#_top {
+  margin-top: 0.25rem;
+  font-size: clamp(1.9rem, 3vw, 2.4rem);
+}
+
+/* ── Learning path: phase list on the left, selected phase on the right ── */
+.lp {
+  display: grid;
+  grid-template-columns: 16.5rem minmax(0, 1fr);
+  margin-top: 0.75rem;
+  border: 1px solid var(--cv-line);
+  border-radius: 0.9rem;
+  overflow: hidden;
+}
+.lp-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.45rem 0.5rem 0.55rem;
+  border-right: 1px solid var(--cv-line);
+  background: var(--cv-card);
+}
+.lp-track {
+  padding: 0.45rem 0.6rem 0.1rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+.lp-track:first-child {
+  padding-top: 0.3rem;
+}
+.lp-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.17rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--sl-color-gray-2);
+  font: 500 0.86rem/1.3 var(--sl-font);
+  text-align: left;
+  cursor: pointer;
+}
+.lp-item:hover {
+  background: color-mix(in srgb, var(--sl-color-gray-5) 40%, transparent);
+  color: var(--sl-color-white);
+}
+.lp-item:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: -2px;
+}
+.lp-item[aria-selected="true"] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 0 var(--bn-brand-2);
+}
+.lp-tag {
+  flex: none;
+  min-width: 1.9rem;
+  font: 600 0.74rem var(--bn-font-display);
+  color: var(--sl-color-gray-3);
+  text-align: center;
+}
+.lp-item[aria-selected="true"] .lp-tag {
+  color: var(--bn-brand-2);
+}
+.lp-panel {
+  padding: 1.3rem 1.5rem 1.5rem;
+}
+.lp-panel[hidden] {
+  display: none;
+}
+/* Opening a #phase-… link focuses the panel; show the ring for Tab only. */
+.lp-panel:focus {
+  outline: none;
+}
+.lp-panel:focus-visible:not(:target) {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: -2px;
+}
+.lp-kicker {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bn-brand-2);
+}
+.lp-title {
+  margin: 0.3rem 0 0.4rem;
+  font-size: 1.35rem;
+  line-height: 1.25;
+  color: var(--sl-color-white);
+}
+.lp-summary {
+  margin: 0;
+  color: var(--sl-color-gray-2);
+  line-height: 1.55;
+}
+.lp-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.6rem 0 0;
+}
+.lp-folders code {
+  font-size: 0.74rem;
+  padding: 0.05em 0.45em;
+  border-radius: 6px;
+  color: var(--sl-color-gray-2);
+  background: color-mix(in srgb, var(--sl-color-gray-5) 45%, transparent);
+}
+.lp-start {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 0.55rem;
+  background: var(--sl-color-white);
+  color: var(--sl-color-black);
+  font-weight: 600;
+  font-size: 0.88rem;
+  text-decoration: none;
+}
+.lp-start:hover {
+  background: var(--bn-brand-2);
+  color: #fff;
+}
+.lp-cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.3rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--cv-line);
+}
+.lp-cell {
+  --k: var(--sl-color-accent);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.kind-tutorial { --k: var(--cv-tutorial); }
+.kind-howto { --k: var(--cv-howto); }
+.kind-explanation { --k: var(--cv-explanation); }
+.kind-reference { --k: var(--cv-reference); }
+.lp-cell-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--k);
+}
+.lp-cell ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.lp-cell a {
+  color: var(--sl-color-gray-1);
+  text-decoration: none;
+}
+.lp-cell a:hover {
+  color: var(--k);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Narrow: the phase list becomes wrapping chips above the panel. */
+@media (max-width: 45rem) {
+  .lp {
+    grid-template-columns: 1fr;
+  }
+  .lp-list {
+    flex-flow: row wrap;
+    gap: 0.3rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--cv-line);
+  }
+  .lp-track {
+    flex-basis: 100%;
+    padding: 0.4rem 0.2rem 0;
+  }
+  .lp-item {
+    width: auto;
+    border: 1px solid var(--cv-line);
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem 0.25rem 0.3rem;
+  }
+  .lp-item[aria-selected="true"] {
+    box-shadow: none;
+    border-color: var(--bn-brand-2);
+  }
+  .lp-cells {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Four ways to read: one quiet row of links ── */
+.ways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 50rem) {
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.way a {
+  --k: var(--sl-color-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  height: 100%;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--cv-line);
+  border-top: 2px solid var(--k);
+  border-radius: 0.6rem;
+  text-decoration: none;
+  color: var(--sl-color-gray-2);
+}
+.way a:hover {
+  background: var(--cv-card);
+}
+.way-tutorials a { --k: var(--cv-tutorial); }
+.way-how-to a { --k: var(--cv-howto); }
+.way-explanation a { --k: var(--cv-explanation); }
+.way-reference a { --k: var(--cv-reference); }
+.way-title {
+  font-weight: 600;
+  color: var(--sl-color-white);
+}
+.way-blurb {
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.way-count {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: var(--k);
+}
+
+/* ── Phase bar above the title of every page that belongs to a phase ── */
+.phase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.25rem 0 -0.25rem;
+  font-size: 0.82rem;
+}
+.phase-bar a {
+  text-decoration: none;
+}
+.phase-bar-path {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  color: var(--sl-color-gray-3);
+}
+.phase-bar-label::after {
+  content: "›";
+  margin-left: 0.45rem;
+  color: var(--sl-color-gray-4);
+}
+.phase-bar-tag {
+  font: 600 0.78rem var(--bn-font-display);
+  color: var(--bn-brand-2);
+}
+.phase-bar-name {
+  color: var(--sl-color-gray-1);
+  font-weight: 600;
+}
+.phase-bar-count {
+  color: var(--sl-color-gray-4);
+  font-variant-numeric: tabular-nums;
+}
+.phase-bar-path:hover .phase-bar-name {
+  color: var(--sl-color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.phase-bar-steps {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.phase-bar-steps > * {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1px solid var(--cv-line);
+  border-radius: 50%;
+  color: var(--sl-color-gray-2);
+}
+.phase-bar-steps > span {
+  opacity: 0.35;
+}
+.phase-bar-steps > a:hover {
+  border-color: var(--bn-brand-2);
+  color: var(--sl-color-white);
+}
+
+/* ── Section colours in the sidebar: a dot before each top-level group ── */
+#starlight__sidebar .top-level > li > details > summary .group-label::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  vertical-align: 0.08em;
+  background: var(--sl-color-gray-4);
+}
+#starlight__sidebar .top-level > li:nth-child(2) > details > summary .group-label::before { background: var(--cv-tutorial); }
+#starlight__sidebar .top-level > li:nth-child(3) > details > summary .group-label::before { background: var(--cv-howto); }
+#starlight__sidebar .top-level > li:nth-child(4) > details > summary .group-label::before { background: var(--cv-explanation); }
+#starlight__sidebar .top-level > li:nth-child(5) > details > summary .group-label::before { background: var(--cv-reference); }
+
+/* ── Mermaid diagrams: fit the column; click opens the zoom viewer ── */
+pre.mermaid {
+  position: relative;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  overflow: hidden;
+  text-align: center;
+  border: 1px solid var(--cv-line);
+  border-radius: 0.9rem;
+  background: var(--cv-card);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  white-space: pre;
+  color: var(--sl-color-gray-3);
+}
+pre.mermaid[data-processed] {
+  white-space: normal;
+}
+pre.mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+pre.mermaid[data-zoomable] {
+  cursor: zoom-in;
+  transition: border-color 0.2s var(--cv-ease);
+}
+pre.mermaid[data-zoomable]:hover,
+pre.mermaid[data-zoomable]:focus-visible {
+  border-color: color-mix(in srgb, var(--bn-brand-2) 50%, transparent);
+}
+pre.mermaid[data-zoomable]:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+/* "Enlarge" badge, top right. */
+pre.mermaid[data-zoomable]::after {
+  content: "";
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--cv-line);
+  background:
+    no-repeat center / 1rem
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dd2476' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E"),
+    var(--sl-color-black);
+  opacity: 0.75;
+  transition: opacity 0.2s var(--cv-ease);
+}
+pre.mermaid[data-zoomable]:hover::after,
+pre.mermaid[data-zoomable]:focus-visible::after {
+  opacity: 1;
+}
+
+/* Zoom viewer */
+:root.dz-open {
+  overflow: hidden;
+}
+dialog.dz {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--sl-color-black);
+  color: var(--sl-color-gray-1);
+  outline: none;
+  overflow: hidden;
+}
+dialog.dz::backdrop {
+  background: rgba(5, 8, 17, 0.5);
+  backdrop-filter: blur(6px);
+}
+.dz-bar {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid var(--cv-line);
+  border-radius: 0.9rem;
+  background: var(--cv-card);
+  box-shadow: var(--cv-shadow);
+}
+.dz-btn {
+  min-width: 2.4rem;
+  height: 2.2rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--sl-color-gray-1);
+  font: 600 0.9rem var(--sl-font);
+  cursor: pointer;
+}
+.dz-btn:hover {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+}
+.dz-btn:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+}
+.dz-btn[data-action="close"] {
+  margin-left: 0.35rem;
+  background: var(--bn-grad);
+  color: #fff;
+}
+.dz-level {
+  min-width: 3.4rem;
+  text-align: center;
+  font: 600 0.82rem var(--sl-font);
+  color: var(--sl-color-gray-3);
+  font-variant-numeric: tabular-nums;
+}
+.dz-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.dz-stage.dragging {
+  cursor: grabbing;
+}
+.dz-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.dz-canvas svg {
+  display: block;
+  max-width: none;
+}
+.dz-hint {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: var(--cv-card);
+  border: 1px solid var(--cv-line);
+  color: var(--sl-color-gray-3);
+  font-size: 0.8rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Blockquotes (used for "Series:" and "Applies to:" headers) as soft cards. */
+.sl-markdown-content blockquote {
+  border-inline-start: 3px solid var(--bn-brand-2);
+  background: color-mix(in srgb, var(--bn-brand-2) 5%, transparent);
+  border-radius: 0 0.6rem 0.6rem 0;
+  padding: 0.6rem 1rem;
+}
+
+
+/* ── A repo file that is not on the site ── */
+.repo-file {
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
+}

@@ -1,0 +1,106 @@
+{
+  "page": "tutorials/08b-niosv-debug",
+  "source": "08b_niosv_debug/README.md",
+  "phase": "p08b",
+  "checks": ["quartus25", "riscv", "usb"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "hardware",
+      "title": "Build the hardware",
+      "note": "Creates the Nios V system, compiles the FPGA design and checks its timing.",
+      "dir": "08b_niosv_debug",
+      "target": "check_timing",
+      "sources": [
+        "06b_niosv_interrupts/project.tcl",
+        "06b_niosv_interrupts/hdl/*",
+        "06b_niosv_interrupts/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl",
+        "ip/button_controller/rtl/*.vhd",
+        "ip/button_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["06b_niosv_interrupts/build/de10_nano.sof"],
+      "reports": "06b_niosv_interrupts/build/de10_nano",
+      "stages": "quartus-hps",
+      "locks": ["08b_niosv_debug", "06b_niosv_interrupts"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "app",
+      "title": "Build the software",
+      "note": "Needs the RISC-V compiler. Without it you can still build and program the hardware.",
+      "dir": "08b_niosv_debug",
+      "target": "app",
+      "needs": ["hardware"],
+      "sources": [
+        "08b_niosv_debug/software/app/*",
+        "ip/led_controller/sw/*.h",
+        "ip/button_controller/sw/*.h",
+        "common/software/niosv_shell/*"
+      ],
+      "outputs": ["08b_niosv_debug/build/app/build/niosv_debug.elf"],
+      "locks": ["08b_niosv_debug", "06b_niosv_interrupts"]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "08b_niosv_debug",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "08b_niosv_debug",
+      "target": "program-sof",
+      "needs": ["hardware", "usb"],
+      "usb": true,
+      "sources": ["06b_niosv_interrupts/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "08b_niosv_debug", "06b_niosv_interrupts"]
+    },
+    {
+      "id": "server",
+      "title": "Start the GDB server",
+      "note": "Runs until you stop it. Keep it running while you use GDB.",
+      "dir": "08b_niosv_debug",
+      "target": "gdb-server",
+      "needs": ["app", "program"],
+      "usb": true,
+      "service": true,
+      "ready": "Listening on port|Ready for GDB|waiting for",
+      "locks": ["jtag"]
+    },
+    {
+      "id": "gdb",
+      "title": "Debug the program",
+      "note": "Loads the program, stops at the first breakpoint and waits for your commands.",
+      "dir": "08b_niosv_debug",
+      "target": "gdb",
+      "needs": ["server"],
+      "terminal": true,
+      "ready": "^\\(gdb\\)|Breakpoint 1, ",
+      "locks": ["08b_niosv_debug-gdb"],
+      "try": ["print debug_state", "backtrace", "finish", "inspect-leds", "continue"]
+    }
+  ]
+}

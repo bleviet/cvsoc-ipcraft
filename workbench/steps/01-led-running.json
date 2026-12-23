@@ -1,0 +1,83 @@
+{
+  "page": "tutorials/01-led-running",
+  "source": "01_led_running/README.md",
+  "phase": "p01",
+  "checks": ["quartus", "usb", "ghdl"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "build",
+      "title": "Build the FPGA design",
+      "note": "Synthesis, place and route, and the timing check.",
+      "dir": "01_led_running",
+      "target": "all",
+      "sources": [
+        "01_led_running/project.tcl",
+        "01_led_running/hdl/*",
+        "common/board/de10_nano/*",
+        "ip/reset_generator/rtl/*.vhd",
+        "ip/reset_generator/altera/*_hw.tcl",
+        "ip/led_runner/rtl/*.vhd",
+        "ip/led_runner/altera/*_hw.tcl"
+      ],
+      "outputs": ["01_led_running/build/de10_nano.sof"],
+      "reports": "01_led_running/build/de10_nano",
+      "stages": "quartus",
+      "locks": ["01_led_running"],
+      "hints": [
+        {
+          "match": "Negative slacks found",
+          "text": "The design compiled but does not meet its timing. The lines with a negative slack show which clock fails."
+        }
+      ]
+    },
+    {
+      "id": "usb",
+      "title": "Connect the USB-Blaster",
+      "note": "On WSL2 this attaches the board's USB port to Linux. The bus ID is found automatically.",
+      "dir": "01_led_running",
+      "target": "usb-ready",
+      "done_when": "usb",
+      "usb": true,
+      "locks": ["jtag"]
+    },
+    {
+      "id": "program",
+      "title": "Program the FPGA",
+      "note": "Loads the design into the FPGA. It is lost when the board loses power.",
+      "dir": "01_led_running",
+      "target": "program-sof",
+      "needs": ["build", "usb"],
+      "usb": true,
+      "sources": ["01_led_running/build/de10_nano.sof"],
+      "expect": "Successfully performed operation|Configuration succeeded",
+      "expect_missing": "The programmer finished without confirming the operation.",
+      "locks": ["jtag", "01_led_running"]
+    },
+    {
+      "id": "observe",
+      "kind": "confirm",
+      "title": "Look at the board",
+      "needs": ["program"],
+      "sources": ["01_led_running/build/de10_nano.sof"],
+      "question": "Does one light move across the LEDs, two steps per second?",
+      "if_no": "Program the FPGA again: another tutorial may have replaced the design."
+    },
+    {
+      "id": "core-test",
+      "title": "Simulate the core",
+      "note": "Runs on this computer, no board needed.",
+      "dir": "ip",
+      "target": "test",
+      "args": {"CORE": "led_runner"},
+      "sources": ["ip/led_runner/rtl/*", "ip/led_runner/tb/*.py", "ip/testing/*.py"],
+      "expect": "\\d+ passed",
+      "expect_missing": "No test ran.",
+      "locks": ["ip-test"]
+    }
+  ]
+}

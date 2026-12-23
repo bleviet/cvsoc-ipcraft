@@ -1,0 +1,84 @@
+{
+  "page": "tutorials/10-linux-led",
+  "source": "10_linux_led/README.md",
+  "phase": "p10",
+  "checks": ["quartus", "buildroot"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "rbf",
+      "title": "Prepare the FPGA design",
+      "note": "Converts the design of phase 05 for Linux. If it was not built yet, it is built first.",
+      "dir": "10_linux_led",
+      "target": "rbf",
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["10_linux_led/build/de10_nano.rbf"],
+      "stages": "quartus-hps",
+      "locks": ["10_linux_led", "05_hps_led"]
+    },
+    {
+      "id": "linux",
+      "title": "Build the SD card image",
+      "note": "Compiles the cross compiler, the kernel, U-Boot and the programs. The first time takes 30 to 60 minutes and about 10 GB.",
+      "dir": "10_linux_led",
+      "target": "buildroot",
+      "needs": ["rbf"],
+      "sources": [
+        "common/buildroot/de10_nano.config",
+        "common/buildroot/board/*",
+        "10_linux_led/buildroot/phase.config",
+        "10_linux_led/software/*/*.c",
+        "common/software/linux/*"
+      ],
+      "outputs": ["10_linux_led/build/buildroot/images/sdcard.img"],
+      "stages": "buildroot",
+      "locks": ["10_linux_led", "buildroot"]
+    },
+    {
+      "id": "card",
+      "kind": "manual",
+      "title": "Write the SD card",
+      "needs": ["linux"],
+      "note": "This erases the card, so you do it yourself. Find the name of the card with lsblk and check it twice.",
+      "commands": ["lsblk", "make -C 10_linux_led flash SDCARD=/dev/sdX"]
+    },
+    {
+      "id": "boot",
+      "kind": "confirm",
+      "title": "Boot the board",
+      "needs": ["card"],
+      "question": "Does Linux start and show the login prompt on the serial console?",
+      "if_no": "Check that the card is fully inserted, that MSEL is 01010, and that the terminal runs at 115200 baud."
+    },
+    {
+      "id": "on-board",
+      "kind": "manual",
+      "title": "Set the LEDs from Linux",
+      "needs": ["boot"],
+      "note": "Type these on the board, in the serial console.",
+      "commands": ["fpga_led", "fpga_led 0xA5", "fpga_led.py --pattern chase", "devmem 0xFF200004"]
+    },
+    {
+      "id": "mock",
+      "kind": "manual",
+      "title": "Try the program on this computer",
+      "commands": [
+        "make -C 10_linux_led/software/fpga_led OUT=/tmp/led",
+        "truncate -s 4096 /tmp/leds",
+        "/tmp/led/fpga_led --mock-mem /tmp/leds 0xA5 && xxd -l 4 /tmp/leds"
+      ]
+    }
+  ]
+}
