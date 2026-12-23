@@ -78,6 +78,10 @@ make -C ../ip test CORE="cam_frame_writer hdmi_preview"      # needs GHDL, about
 You need the D5M on the GPIO header JP1 (GPIO 0), a board with the image of
 [phase 11](../11_ethernet_hps_led/README.md) or later, and your SSH key on it (`ssh-copy-id`).
 
+![The D5M stands on JP1, its lens looks away from the board](../docs/images/the_camera.png)
+
+Plug the camera in or out only while the board has no power.
+
 1. Keep Linux away from the last 64 MB of the memory, where the images go. On the board:
 
    ```bash

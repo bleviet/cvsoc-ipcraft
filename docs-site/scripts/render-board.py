@@ -14,11 +14,12 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 IMAGES = Path(__file__).resolve().parents[2] / "docs/images"
-# file: parts in the picture and their labels (ids in src/board/model.ts), lower side, cables
+# file: parts in the picture and their labels (ids in src/board/model.ts), lower side, cables, direction
 PICTURES = {
-    "the_board_top": (["power", "usb", "leds", "keys", "msel", "uart", "ethernet", "hdmi", "soc", "gpio0"], False, []),
-    "the_board_bottom": (["card"], True, ["card"]),
-    "the_board_msel": (["msel"], False, []),
+    "the_board_top": (["power", "usb", "leds", "keys", "msel", "uart", "ethernet", "hdmi", "soc", "gpio0"], False, [], 0),
+    "the_board_bottom": (["card"], True, ["card"], 0),
+    "the_board_msel": (["msel"], False, [], 0),
+    "the_camera": (["camera", "lens"], False, ["camera", "ethernet", "hdmi"], 160),
 }
 
 with sync_playwright() as p:
@@ -27,11 +28,11 @@ with sync_playwright() as p:
     page.goto(sys.argv[1])
     page.locator(".bd-here").scroll_into_view_if_needed()
     page.wait_for_function("window.board?.viewer", timeout=60000)
-    for name, (look, below, cables) in PICTURES.items():
-        page.evaluate("""([look, below, cables]) => {
-            board.scene = { ...board.scene, look, below, cables: [...cables, "power"] };
+    for name, (look, below, cables, turn) in PICTURES.items():
+        page.evaluate("""([look, below, cables, turn]) => {
+            board.scene = { ...board.scene, look, below, turn, cables: [...cables, "power"] };
             board.refresh(true);
-        }""", [look, below, cables])
+        }""", [look, below, cables, turn])
         page.wait_for_timeout(1500)
         page.locator(".bd-stage").screenshot(path=IMAGES / f"{name}.png")
         print(IMAGES / f"{name}.png")

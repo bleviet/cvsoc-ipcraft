@@ -25,6 +25,8 @@ Add a line to `pages` in `pages.mjs`, then `make -C workbench site`.
 | `scenes.ts` | what the board shows at each step: text, cables, parts in view, program |
 | `programs.ts` | the simulated programs: what the LEDs do and what a button changes |
 | `model.ts`, `small-parts.json` | the model, in millimetres, drawn from the dimensions in the board's documents |
+| `camera-d5m.ts` | the camera board of phase 18, measured on the photos in its manual |
+| `shapes.ts` | materials and shapes that both boards consist of |
 | `viewer.ts` | camera, labels, mouse |
 | `panel.ts` | the panel beside the text, the simulation, the connection to the real board |
 

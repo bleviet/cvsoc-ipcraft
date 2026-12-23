@@ -19,6 +19,8 @@ export type Scene = {
   look?: string[];
   /** Turn to the lower side of the board. */
   below?: boolean;
+  /** Look from this direction: 180 is from the side of GPIO 0, where the lens of the camera is. */
+  turn?: number;
   /** Data moves over this connection. */
   busy?: "jtag" | "ethernet" | "uart";
   /** Nothing happens on the board, the step runs on the computer. */
@@ -154,10 +156,10 @@ const PAGES: Record<string, Scenes> = {
     build, rbf,
     memory: linux(undefined, "Linux gives up the last 64 MB of the memory. The pictures go there.", ["ddr3", "uart"], [...NET, "uart"], "uart"),
     load: linux(undefined, "Linux loads the camera design into the FPGA, over the network.", ["ethernet", "conf-done"]),
-    sensor: linux(undefined, "The camera D5M sits on GPIO 0 (JP1). The test checks each of its data lines.", ["camera"], [...NET, "camera"]),
-    camera: linux(undefined, "The FPGA writes each picture into the memory and shows it on HDMI, the ARM core sends it over the network.", ["camera", "hdmi", "ethernet"], CAMERA),
+    sensor: { ...linux(undefined, "The camera D5M sits upright on GPIO 0 (JP1), and its lens looks away from the board. The test checks each of its data lines.", ["camera"], [...NET, "camera"]), turn: 160 },
+    camera: { ...linux(undefined, "The FPGA writes each picture into the memory and shows it on HDMI, the ARM core sends it over the network.", ["camera", "hdmi", "ethernet"], CAMERA), turn: -165 },
     "verify-board": linux(undefined, "Test pictures from the FPGA arrive over the network. Every pixel is compared.", ["ethernet", "ddr3"], CAMERA),
-    "viewer-board": linux(undefined, "The live picture is on the computer and on the monitor at the HDMI port.", ["camera", "hdmi", "ethernet"], CAMERA),
+    "viewer-board": { ...linux(undefined, "The live picture is on the computer and on the monitor at the HDMI port.", ["camera", "hdmi", "ethernet"], CAMERA), turn: -165 },
   },
   /** docs/reference_the_board.md, the program of phase 06 */
   "the-board": {

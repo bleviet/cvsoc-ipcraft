@@ -213,7 +213,7 @@ class Panel {
     const cables = new Set<Cable>(scene.cables);
     if (isLive) cables.add("power").add("usb");
     viewer.plug([...cables]);
-    if (move) viewer.show(scene.look ?? [], scene.below);
+    if (move) viewer.show(scene.look ?? [], scene.below, scene.turn);
     this.switches.forEach((up, n) => model.setSwitch(n, up));
     this.msel.forEach((on, n) => model.setLever(n, on));
     model.setIndicator("power", cables.has("power"));
@@ -362,6 +362,16 @@ export function startBoard() {
   if (here) {
     here.append(panel.root);
     panel.close.remove();
+    const camera = button("Show the camera"), { text, cables } = panel.scene;
+    panel.flip.before(camera);
+    camera.addEventListener("click", () => {
+      const on = !panel.scene.cables.includes("camera");
+      camera.textContent = on ? "Remove the camera" : "Show the camera";
+      Object.assign(panel.scene, on
+        ? { text: "The camera board TRDB-D5M of phase 18 sits upright on GPIO 0 (JP1). Its lens looks away from the board.", cables: [...cables, "camera"], look: ["camera"], turn: 160 }
+        : { text, cables, look: [], turn: 0 });
+      panel.refresh(true);
+    });
     panel.root.classList.add("bd-inline");
     new IntersectionObserver((entries, self) => entries.some((e) => e.isIntersecting) && (self.disconnect(), panel.open()), { rootMargin: "300px" }).observe(here);
     return;

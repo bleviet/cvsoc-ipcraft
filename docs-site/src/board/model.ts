@@ -5,6 +5,8 @@
 // of the parts. z is the height above the upper side of the board.
 
 import * as THREE from "three";
+import { buildCameraD5M } from "./camera-d5m";
+import { box, boxes, canvas, chip, COLOR, cylinder, M, plastic, texture, UNIT, type Vec3 } from "./shapes";
 import small from "./small-parts.json";
 
 const LEFT = -3.18, RIGHT = 103.74, LOW = -3.18, HIGH = 65.41, THICK = 1.6;
@@ -18,7 +20,8 @@ export type Indicator = "power" | "configured" | "jtag" | "uart" | "hps";
 export type Part = { id: string; name: string; what: string; at: [number, number, number]; size: [number, number, number]; below?: boolean; plugged?: Cable };
 
 export const PARTS: Part[] = [
-  { id: "camera", name: "Camera D5M", what: "Sits on GPIO 0", at: [44.18, 79, 34], size: [58, 38, 30], plugged: "camera" },
+  { id: "camera", name: "Camera D5M", what: "Terasic TRDB-D5M; its connector sits on GPIO 0", at: [44.18, 63.5, 88.5], size: [60, 10, 77], plugged: "camera" },
+  { id: "lens", name: "Lens and sensor", what: "5 megapixels: 2592 × 1944", at: [44.18, 71, 83], size: [21, 14, 21], plugged: "camera" },
   { id: "soc", name: "Cyclone V SoC", what: "FPGA and two ARM cores (HPS) in one chip (U1)", at: [51.67, 38.98, 2.2], size: [23, 23, 2.2] },
   { id: "ddr3", name: "DDR3 memory", what: "1 GB, connected to the HPS (U6, U11)", at: [77.7, 40.1, 1.2], size: [14, 24, 1.2] },
   { id: "leds", name: "LED7 … LED0", what: "The eight LEDs of the FPGA", at: [90.4, 5.8, 0.8], size: [13.5, 2.4, 1] },
@@ -45,78 +48,6 @@ export const PARTS: Part[] = [
   { id: "card", name: "microSD card", what: "Holds Linux; the slot is on the lower side (J11)", at: [89.25, 2, -3.2], size: [14, 15, 1.8], below: true },
   { id: "epcs", name: "EPCS flash", what: "Keeps an FPGA design without power (U28)", at: [65.63, 24.37, -4.4], size: [10.4, 10.6, 2.6], below: true },
 ];
-
-const COLOR = {
-  mask: "#0a2f55", maskLight: "#0f426f", gold: 0xd8aa4a, silver: 0xc9ccd1, steel: 0xaab0b8,
-  black: 0x17181b, chip: 0x212326, cap: 0xb08c62, resistor: 0x1c1d20, inductor: 0x55585e, white: 0xf2f2ee,
-};
-
-const metal = (color: number, roughness = 0.35) => new THREE.MeshStandardMaterial({ color, metalness: 0.9, roughness });
-const plastic = (color: number, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness });
-
-const M = {
-  gold: metal(COLOR.gold), silver: metal(COLOR.silver), steel: metal(COLOR.steel, 0.42),
-  black: plastic(COLOR.black), chip: plastic(COLOR.chip, 0.75), dark: plastic(0x050506, 0.9), white: plastic(COLOR.white, 0.5),
-  grey: plastic(0x3a3d42), button: plastic(0x3a3b40, 0.5),
-  cable: plastic(0x26282d, 0.75), network: plastic(0x2a7de1, 0.6), clear: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.1, transparent: true, opacity: 0.4 }),
-};
-
-type Vec3 = [number, number, number];
-const UNIT = new THREE.BoxGeometry(1, 1, 1);
-
-/** A box of w × d × h that stands on height z. */
-function box(parent: THREE.Object3D, material: THREE.Material | THREE.Material[], [w, d, h]: Vec3, [x, y, z]: Vec3) {
-  const mesh = new THREE.Mesh(UNIT, material);
-  mesh.scale.set(w, d, h);
-  mesh.position.set(x, y, z + h / 2);
-  mesh.castShadow = mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-/** A cylinder along the given axis, centred at the position. */
-function cylinder(parent: THREE.Object3D, material: THREE.Material, r: number, length: number, at: Vec3, axis: "x" | "y" | "z" = "z", segments = 24) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, length, segments), material);
-  if (axis === "x") mesh.rotation.z = Math.PI / 2;
-  if (axis === "z") mesh.rotation.x = Math.PI / 2;
-  mesh.position.set(...at);
-  mesh.castShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-/** Many equal boxes in one draw call. Each: x, y, z of the centre, w, d, h, angle. */
-function boxes(parent: THREE.Object3D, material: THREE.Material, items: { at: Vec3; size: Vec3; turn?: number; color?: number }[]) {
-  const mesh = new THREE.InstancedMesh(UNIT, material, items.length);
-  const o = new THREE.Object3D();
-  const color = new THREE.Color();
-  items.forEach((item, i) => {
-    o.position.set(...item.at);
-    o.rotation.z = item.turn ?? 0;
-    o.scale.set(...item.size);
-    o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
-    if (item.color !== undefined) mesh.setColorAt(i, color.set(item.color));
-  });
-  mesh.castShadow = mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function canvas(w: number, h: number) {
-  const node = document.createElement("canvas");
-  node.width = w;
-  node.height = h;
-  const ctx = node.getContext("2d")!;
-  return { node, ctx };
-}
-
-function texture(node: HTMLCanvasElement) {
-  const t = new THREE.CanvasTexture(node);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
 
 // ── The board itself: outline, copper, silkscreen ──────────────────────────
 
@@ -251,40 +182,6 @@ function buildBoard(group: THREE.Group) {
 
 // ── Chips and small parts ──────────────────────────────────────────────────
 
-/** A chip with text on it, and with legs on the sides that are named. */
-function chip(parent: THREE.Object3D, lines: string[], [w, d, h]: Vec3, [x, y, z]: Vec3, legs: { sides: string; count: number; reach?: number } | null = null, color = "#26282b", ink = "#b9bcc0") {
-  const S = Math.min(40, 460 / Math.max(w, d));
-  const { node, ctx } = canvas(w * S, d * S);
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, node.width, node.height);
-  ctx.fillStyle = ink;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const size = Math.min((d * S * 0.62) / Math.max(lines.length, 2), w * S * 0.2);
-  lines.forEach((line, i) => {
-    ctx.font = `${i ? 500 : 700} ${i ? size * 0.72 : size}px Arial, sans-serif`;
-    ctx.fillText(line, node.width / 2, node.height / 2 + (i - (lines.length - 1) / 2) * size * 1.12, node.width * 0.86);
-  });
-  ctx.beginPath();
-  ctx.arc(node.width * 0.08, node.height * 0.92, Math.min(w, d) * S * 0.03, 0, Math.PI * 2);
-  ctx.fill();
-  const top = new THREE.MeshStandardMaterial({ map: texture(node), roughness: 0.7 });
-  const mesh = box(parent, [M.chip, M.chip, M.chip, M.chip, top, M.chip], [w, d, h], [x, y, z]);
-  if (z < 0) mesh.rotation.y = Math.PI; // on the lower side the text looks down
-  if (!legs) return;
-  const { sides, count, reach = 0.9 } = legs, items: { at: Vec3; size: Vec3 }[] = [];
-  const foot = z < 0 ? z + h - 0.2 : z + 0.2;
-  for (const side of sides) {
-    const along = side === "n" || side === "s" ? w : d;
-    for (let i = 0; i < count; i++) {
-      const t = ((i + 0.5) / count - 0.5) * along * 0.92, thin = (along / count) * 0.45;
-      if (side === "n" || side === "s") items.push({ at: [x + t, y + (side === "n" ? 1 : -1) * (d + reach) / 2, foot], size: [thin, reach, 0.35] });
-      else items.push({ at: [x + (side === "e" ? 1 : -1) * (w + reach) / 2, y + t, foot], size: [reach, thin, 0.35] });
-    }
-  }
-  boxes(parent, M.silver, items);
-}
-
 function buildChips(group: THREE.Group) {
   // The SoC: a carrier, and the lid with its name
   box(group, plastic(0x24483a, 0.7), [23, 23, 0.7], [51.67, 38.98, 0.35]);
@@ -417,15 +314,11 @@ function buildCables(): Record<Cable, { object: THREE.Group; from: THREE.Vector3
   label.rotation.y = Math.PI;
   card.add(label);
 
-  // The D5M camera board sits on GPIO 0, its lens looks away from the board.
-  const camera = new THREE.Group();
-  box(camera, M.black, [50.8, 5.1, 8.5], [44.18, 62.61, 5.6]);
-  box(camera, plastic(0x1c6b3f, 0.5), [58, 36, 1.6], [44.18, 77.5, 14.1]);
-  chip(camera, ["D5M", "5 Mpixel"], [9, 9, 1], [26, 82, 15.7]);
-  box(camera, M.black, [16, 16, 6], [50, 80, 15.7]);
-  cylinder(camera, M.black, 7, 12, [50, 80, 27], "z", 40);
-  cylinder(camera, M.grey, 7.4, 3, [50, 80, 31], "z", 40);
-  cylinder(camera, new THREE.MeshPhysicalMaterial({ color: 0x1a2a5c, roughness: 0.05, clearcoat: 1 }), 5.2, 0.4, [50, 80, 33], "z", 40);
+  // Pin 1 of the D5M goes to pin 1 of JP1, so its lens looks away from the board.
+  const d5m = buildCameraD5M();
+  d5m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+  d5m.position.set(44.18, 62.61, 2.5);
+  const camera = new THREE.Group().add(d5m);
 
   return {
     power: cable(-1, [-4.7, 53.46, 6.2], [13, 9, 9], M.cable, 1.7, 14),
@@ -559,7 +452,7 @@ export function buildModel() {
     setLever: (n: number, on: boolean) => (levers[n].position.y = on ? 47.4 : 45.6),
     dispose() {
       group.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.LineSegments) {
           if (o.geometry !== UNIT) o.geometry.dispose();
           for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) m.map?.dispose();
         }

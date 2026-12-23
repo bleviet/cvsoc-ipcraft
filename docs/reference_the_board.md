@@ -42,6 +42,13 @@ that you can turn and operate, and beside each tutorial it shows
 
 The slot for the microSD card (J11) and the flash memory that can keep a design for the FPGA (U28).
 
+## The camera
+
+![The camera board on the connector JP1](images/the_camera.png)
+
+The camera board Terasic TRDB-D5M of [phase 18](../18_gige_camera/README.md) sits upright on GPIO 0 (JP1).
+Pin 1 goes to pin 1, so the lens looks away from the board. The image sensor has 2592 × 1944 pixels.
+
 ## SW10: how the FPGA gets its design
 
 ON means 0. Programming over USB works with every setting.

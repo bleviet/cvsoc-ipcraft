@@ -31,7 +31,7 @@ export class Viewer {
   private plugs = new Map<Cable, { at: number; goal: number }>();
   private held?: Key;
   private ray = new THREE.Raycaster();
-  private frame = { look: [] as string[], below: false };
+  private frame = { look: [] as string[], below: false, turn: 0 };
   private stop = new AbortController();
   /** Called before each picture with the ms since the last one. */
   onTick?: (ms: number) => void;
@@ -116,8 +116,8 @@ export class Viewer {
   }
 
   /** Labels these parts and turns the board so that they can be seen. */
-  show(look: string[], below = false) {
-    this.frame = { look, below };
+  show(look: string[], below = false, turn = 0) {
+    this.frame = { look, below, turn };
     for (const [id, label] of this.labels) if (!look.includes(id)) (label.remove(), this.labels.delete(id));
     for (const part of PARTS)
       if (look.includes(part.id) && !this.labels.has(part.id)) {
@@ -142,7 +142,7 @@ export class Viewer {
   private view(whole = false): number[] {
     const { look, below } = this.frame;
     const parts = whole ? [] : PARTS.filter((p) => look.includes(p.id));
-    const high = parts.some((p) => p.plugged) ? 100 : 72;
+    if (parts.some((p) => p.plugged)) return this.around(parts);
     let [x0, x1, y0, y1] = [-22, 122, -8, 70];
     if (parts.length) {
       x0 = Math.min(...parts.map((p) => p.at[0] - p.size[0] / 2)) - 12;
@@ -154,11 +154,29 @@ export class Viewer {
     const width = Math.max(x1 - x0, 62), height = Math.max(y1 - y0, 36);
     const within = (middle: number, size: number, low: number, high: number) =>
       size > high - low ? (low + high) / 2 : Math.min(Math.max(middle, low + size / 2), high - size / 2);
-    const x = within((x0 + x1) / 2, width, -16, 116), y = within((y0 + y1) / 2, height, -10, high);
+    const x = within((x0 + x1) / 2, width, -16, 116), y = within((y0 + y1) / 2, height, -10, 72);
     const tilt = below ? Math.PI - 0.42 : 0.5;
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
     const distance = Math.max((height * 1.05) / 2 / half, width / 2 / half / this.camera.aspect) + 8;
     return [x - CENTRE[0], 0, CENTRE[1] - y, distance, tilt, below ? Math.PI : 0];
+  }
+
+  /** The same for parts that stand up from the board, seen from the side. */
+  private around(parts: typeof PARTS): number[] {
+    const area = new THREE.Box3();
+    for (const { at: [x, y, z], size: [w, d, h] } of [...parts, ...PARTS.filter((p) => p.id === "soc")])
+      area.union(new THREE.Box3(new THREE.Vector3(x - w / 2, y - d / 2, z - h), new THREE.Vector3(x + w / 2, y + d / 2, z)));
+    area.expandByVector(new THREE.Vector3(8, 4, 5)).applyMatrix4(this.model.group.matrixWorld);
+    const target = area.getCenter(new THREE.Vector3()), theta = (this.frame.turn * Math.PI) / 180, phi = 1.12;
+    const back = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+    const right = new THREE.Vector3(0, 1, 0).cross(back).normalize(), up = back.clone().cross(right);
+    const v = Math.tan((this.camera.fov * Math.PI) / 360), u = v * this.camera.aspect;
+    let distance = 0;
+    for (let i = 0; i < 8; i++) {
+      const corner = new THREE.Vector3(...(["x", "y", "z"] as const).map((axis, k) => ((i >> k) & 1 ? area.max : area.min)[axis])).sub(target);
+      distance = Math.max(distance, corner.dot(back) + Math.max(Math.abs(corner.dot(right)) / u, Math.abs(corner.dot(up)) / v));
+    }
+    return [...target.toArray(), distance, phi, theta];
   }
 
   private pose(): number[] {
@@ -179,7 +197,7 @@ export class Viewer {
       return this.set(to);
     }
     const from = this.pose();
-    if (to[5] - from[5] > Math.PI) from[5] += 2 * Math.PI; // the short way round
+    from[5] += Math.round((to[5] - from[5]) / (2 * Math.PI)) * 2 * Math.PI; // the short way round
     this.flight = { start: performance.now(), from, to };
   }
 
