@@ -38,7 +38,8 @@ operating system, Linux is stopped: turn the power of the board off and on, then
 
 Choose for example `11 Linux: led_server` and press `F5`. VS Code builds the program without optimization, copies
 it to the board, starts it there under `gdbserver` and stops in `main()`. GDB uses the SSH connection.
-The output of the program is in the terminal `debug-server ...`.
+The output of the program is in the terminal `debug-server ...`. What happens there in detail:
+[How debugging on Linux works](explanation_linux_debugging.md).
 
 - **The LED servers of the image pause** during that time, because they use the same network ports.
   Afterwards they start again. The program that you debug is only in `/tmp` of the board.
@@ -63,6 +64,9 @@ A breakpoint in a server waits for a request. With a router, send one from the P
 common/scripts/board-ssh.sh root@auto 'python3 -c "import socket
 socket.socket(socket.AF_INET6, socket.SOCK_DGRAM).sendto(b\"\\x01\\xa5\", (\"::1\", 5005))"'
 ```
+
+GDB cannot read the registers of the FPGA with `x` here. Call the driver in the **Debug Console**, while the program is
+stopped in `led_answer()`: `-exec print/x led_read(leds)`.
 
 `18 Linux: camd` uses the test pattern (`--sim`), so it needs neither the camera nor its FPGA design. Other
 arguments: `ARGS=` in `.vscode/tasks.json`. In the terminal the same works with `make debug-server` and `make debug`.

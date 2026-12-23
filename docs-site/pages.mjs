@@ -158,6 +158,7 @@ export const pages = [
   { src: "docs/explanation_with_and_without_ipcraft.md", section: "explanation", group: "general", slug: "with-and-without-ipcraft", label: "With and without IPCraft" },
   { src: "docs/explanation_architecture.md", section: "explanation", group: "general", slug: "architecture", label: "Architecture" },
   { src: "docs/explanation_live_view.md", section: "explanation", group: "general", slug: "live-view", label: "The board in the browser" },
+  { src: "docs/explanation_linux_debugging.md", section: "explanation", group: "general", slug: "linux-debugging", label: "How debugging on Linux works" },
   { src: "18_gige_camera/doc/engineering-notebook.md", section: "explanation", group: "camera", slug: "camera-notebook", label: "Engineering notebook", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-001-gvsp-packetization.md", section: "explanation", group: "camera", slug: "adr-001-gvsp-packetization", label: "ADR-001: GVSP packetization", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-008-frame-write-path.md", section: "explanation", group: "camera", slug: "adr-008-frame-write-path", label: "ADR-008: Frame write path", phase: "p18" },
