@@ -219,7 +219,8 @@ QUARTUS_PROGRAM = $(call JTAG_RETRY,$(PROGRAM_SOF))
 # ── HPS_OPENOCD: OpenOCD connected to the ARM processor ───────────────────────
 # The host's OpenOCD with its own USB-Blaster II driver, without jtagd: Altera's
 # OpenOCD loses the JTAG chain when the HPS restarts. Add -c "init" and so on.
-OPENOCD    ?= openocd
+# Quartus 25.1 has an openocd too, without that driver: not that one, if it is in PATH.
+OPENOCD    ?= $(firstword $(filter-out %/quartus/bin/openocd,$(shell which -a openocd)) openocd)
 BLASTER_FW ?= $(firstword $(wildcard $(QUARTUS_HOME)/quartus/linux64/blaster_6810.hex) \
               $(REPO_ROOT)/12_zephyr_led/zephyr/boards/intel/socfpga_std/cyclonev_socdk/support/blaster_6810.hex)
 HPS_OPENOCD = $(OPENOCD) -c "set BLASTER_FW $(BLASTER_FW)" \
