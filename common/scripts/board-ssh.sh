@@ -21,7 +21,8 @@
 
 DEFAULTS=(-o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
 
-windows() { powershell.exe -NoProfile -NonInteractive -Command "$1" | tr -d '\r'; }
+# /dev/null: PowerShell would otherwise swallow the input that is for the board.
+windows() { powershell.exe -NoProfile -NonInteractive -Command "$1" < /dev/null | tr -d '\r'; }
 
 # The last address is tried first. Then all LED servers on the cables are asked for
 # their pattern: they answer with their address. (Windows hides the answers to a ping
