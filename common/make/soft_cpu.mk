@@ -6,6 +6,7 @@
 #   make terminal      show what the firmware prints (Ctrl+C to leave)
 #   make gdb-server    debug: run this in one terminal ...
 #   make gdb           ... and this in a second one (gdb-tui: with source view)
+#                      GDB_ONCE=1: the server of the Nios II ends with the first GDB (for VS Code)
 #
 # A phase sets APP, the name of its firmware. The sources are in software/app/.
 

@@ -1,0 +1,232 @@
+// Debug a program with F5: see docs/howto_debug_in_vscode.md. The design must be in the
+// FPGA (task "program FPGA"). preLaunchTask builds the program and starts the GDB server.
+//
+// /work: the programs are compiled in a container, where the repository has this path.
+// Not with sourceFileMap: breakpoints would stay pending without a message.
+//
+// customLaunchSetupCommands connect before GDB knows the program. In the usual order
+// VS Code takes it for started if the processor happens to be in a known function,
+// and stops in the start code instead of main().
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "04 Nios II: nios2_led",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 04_nios2_led",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/04_nios2_led/build/app/nios2_led.elf",
+      "cwd": "${workspaceFolder}/04_nios2_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/nios2-elf-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2345",
+      "targetArchitecture": "x86",  // the Nios II has no name here: 32 bits
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:2345" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/04_nios2_led/build/app/nios2_led.elf" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "05 ARM: hps_led",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 05_hps_led",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/05_hps_led/build/app/hps_led.elf",
+      "cwd": "${workspaceFolder}/05_hps_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:3333",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" },
+        { "text": "set trust-readonly-sections on" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:3333" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/05_hps_led/build/app/hps_led.elf" },
+        { "text": "monitor arm mcr 15 0 1 0 0 0" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "06 Nios II: nios2_interrupts",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 06_nios2_interrupts",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/06_nios2_interrupts/build/app/nios2_interrupts.elf",
+      "cwd": "${workspaceFolder}/06_nios2_interrupts",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/nios2-elf-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2345",
+      "targetArchitecture": "x86",  // the Nios II has no name here: 32 bits
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:2345" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/06_nios2_interrupts/build/app/nios2_interrupts.elf" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "07 ARM: hps_interrupts",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 07_hps_interrupts",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/07_hps_interrupts/build/app/hps_interrupts.elf",
+      "cwd": "${workspaceFolder}/07_hps_interrupts",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:3333",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" },
+        { "text": "set trust-readonly-sections on" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:3333" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/07_hps_interrupts/build/app/hps_interrupts.elf" },
+        { "text": "monitor arm mcr 15 0 1 0 0 0" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "08 Nios II: nios2_debug",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 08_nios2_debug",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/08_nios2_debug/build/app/nios2_debug.elf",
+      "cwd": "${workspaceFolder}/08_nios2_debug",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/nios2-elf-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2345",
+      "targetArchitecture": "x86",  // the Nios II has no name here: 32 bits
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:2345" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/08_nios2_debug/build/app/nios2_debug.elf" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "09 ARM: hps_debug",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 09_hps_debug",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/09_hps_debug/build/app/hps_debug.elf",
+      "cwd": "${workspaceFolder}/09_hps_debug",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:3333",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" },
+        { "text": "set trust-readonly-sections on" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:3333" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/09_hps_debug/build/app/hps_debug.elf" },
+        { "text": "monitor arm mcr 15 0 1 0 0 0" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "14 ARM: ddr3_hps_test",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 14_ddr3_hps_test",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/14_ddr3_hps_test/build/app/ddr3_hps_test.elf",
+      "cwd": "${workspaceFolder}/14_ddr3_hps_test",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:3333",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" },
+        { "text": "set trust-readonly-sections on" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:3333" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/14_ddr3_hps_test/build/app/ddr3_hps_test.elf" },
+        { "text": "monitor arm mcr 15 0 1 0 0 0" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "15 ARM: ddr3_fpga_hps",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "gdb-server 15_ddr3_fpga_hps",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/15_ddr3_fpga_hps/build/app/ddr3_fpga_hps.elf",
+      "cwd": "${workspaceFolder}/15_ddr3_fpga_hps",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:3333",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" },
+        { "text": "set remotetimeout 30" },
+        { "text": "set trust-readonly-sections on" }
+      ],
+      "customLaunchSetupCommands": [
+        { "text": "-target-select remote localhost:3333" },
+        { "text": "-file-exec-and-symbols ${workspaceFolder}/15_ddr3_fpga_hps/build/app/ddr3_fpga_hps.elf" },
+        { "text": "monitor arm mcr 15 0 1 0 0 0" },
+        { "text": "load" },
+        { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    }
+  ]
+}

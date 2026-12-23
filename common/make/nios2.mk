@@ -9,7 +9,7 @@ SYSTEM     ?= nios2_system
 ELF         = build/app/$(APP).elf
 DOWNLOAD    = nios2-download -g
 TERMINAL    = nios2-terminal
-GDB_SERVER  = nios2-gdb-server --tcpport $(GDB_PORT) --tcppersist --tcpdebug
+GDB_SERVER  = nios2-gdb-server --tcpport $(GDB_PORT) $(if $(GDB_ONCE),,--tcppersist) --tcpdebug
 GDB         = nios2-elf-gdb
 
 include $(dir $(lastword $(MAKEFILE_LIST)))soft_cpu.mk
@@ -28,6 +28,11 @@ $(BSP_DIR)/system.h: $(SOPCINFO)
 NIOS2_CFLAGS = -Os -g -Wall -Wextra -mno-hw-div -mno-hw-mul \
                -DALT_SINGLE_THREADED=1 -DNIOS2 \
                -Ibsp -Ibsp/HAL/inc -Ibsp/drivers/inc $(addprefix -I,$(APP_INCLUDES))
+
+# For IntelliSense, see common/scripts/compile_commands.py: compiler|folder|flags|sources
+.PHONY: compile-flags
+compile-flags:
+	@echo 'nios2-elf-gcc|build|$(NIOS2_CFLAGS)|$(addprefix ../,$(APP_SOURCES))'
 
 # -msys-crt0 is the start code of the HAL. That of the compiler neither copies the
 # initial values of variables nor switches interrupts on.

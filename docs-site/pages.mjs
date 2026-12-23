@@ -98,7 +98,10 @@ export const sections = [
     id: "how-to",
     label: "How-to guides",
     blurb: "Recipes for a job you already have.",
-    groups: [{ id: "cores", label: "IP cores" }],
+    groups: [
+      { id: "cores", label: "IP cores" },
+      { id: "software", label: "Software" },
+    ],
   },
   {
     id: "explanation",
@@ -149,6 +152,7 @@ export const pages = [
   // ── How-to guides ────────────────────────────────────────────────────────
   { src: "docs/howto_add_an_ip_core.md", section: "how-to", group: "cores", slug: "add-an-ip-core", label: "Add an IP core" },
   { src: "docs/howto_change_registers.md", section: "how-to", group: "cores", slug: "change-registers", label: "Change the registers of a core" },
+  { src: "docs/howto_debug_in_vscode.md", section: "how-to", group: "software", slug: "debug-in-vscode", label: "Debug in VS Code" },
 
   // ── Explanation ──────────────────────────────────────────────────────────
   { src: "docs/explanation_with_and_without_ipcraft.md", section: "explanation", group: "general", slug: "with-and-without-ipcraft", label: "With and without IPCraft" },

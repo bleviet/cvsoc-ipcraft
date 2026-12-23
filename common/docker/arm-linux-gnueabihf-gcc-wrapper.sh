@@ -1,23 +1,14 @@
 #!/usr/bin/env bash
-# arm-linux-gnueabihf-gcc-wrapper.sh — Run arm-linux-gnueabihf-gcc from the
-# cvsoc/quartus:23.1 Docker image as a transparent compiler subprocess for
-# VS Code's C/C++ IntelliSense (ms-vscode.cpptools).
+# arm-linux-gnueabihf-gcc-wrapper.sh - lets VS Code ask the compiler in the container for its
+# macros and include folders (IntelliSense). It does not build anything.
 #
-# VS Code probes the compiler by running it with -v / -E flags to discover
-# system include paths and built-in defines.  This wrapper forwards all
-# arguments unchanged into the container so the probe works transparently.
-#
-# The workspace is mounted at its exact host path so every file path that
-# VS Code passes to the compiler resolves identically inside the container.
-#
-# Usage (set in .vscode/c_cpp_properties.json):
-#   "compilerPath": "${workspaceFolder}/common/docker/arm-linux-gnueabihf-gcc-wrapper.sh"
+# The folders exist in the container only. `make intellisense` copies them to
+# .intellisense/arm-linux-gnueabihf/, and the answer names the copies.
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-DOCKER_IMAGE="cvsoc/quartus:23.1"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+COPY="$REPO_ROOT/.intellisense/arm-linux-gnueabihf"
 
-exec docker run --rm -i \
-  -v "${REPO_ROOT}:${REPO_ROOT}" \
-  "${DOCKER_IMAGE}" \
-  arm-linux-gnueabihf-gcc "$@"
+# In the answer a folder is a line that starts with a space and a slash.
+docker run --rm -i --user "$(id -u):$(id -g)" -v "$REPO_ROOT:$REPO_ROOT" \
+  cvsoc/tools:1.0 arm-linux-gnueabihf-gcc "$@" \
+  2> >(sed -E "\\#^ $REPO_ROOT/#! s#^ (/[^ ]*)\$# $COPY\1#" >&2)

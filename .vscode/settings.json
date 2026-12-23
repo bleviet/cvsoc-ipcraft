@@ -1,0 +1,14 @@
+{
+  // Written by `make intellisense`: how each C file is compiled.
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/.intellisense/compile_commands.json",
+
+  // Sources of Linux, GCC and so on, 11 GB: "Go to Definition" would search them too.
+  "C_Cpp.files.exclude": {
+    "**/.buildroot": true,
+    "**/build/buildroot": true
+  },
+  "files.watcherExclude": {
+    "**/.buildroot/**": true,
+    "**/build/buildroot/**": true
+  }
+}

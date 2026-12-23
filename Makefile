@@ -6,9 +6,10 @@
 #   make test-ip    simulate the cores
 #   make test       tests of the network phases on this PC
 #   make compare PHASE=15 [DIFF=1]   this phase with and without IPCraft (needs cvsoc)
+#   make intellisense   tell VS Code how the C programs are compiled
 
 .DEFAULT_GOAL := help
-.PHONY: help phases verify test-ip test compare
+.PHONY: help phases verify test-ip test compare intellisense
 
 help:
 	@sed -n 's/^#   //p' Makefile
@@ -33,3 +34,6 @@ CVSOC ?= ../cvsoc
 compare:
 	@test -n '$(PHASE)' || { echo "Name the phase: make compare PHASE=15" >&2; exit 1; }
 	@common/scripts/compare.py '$(PHASE)' --cvsoc '$(CVSOC)' $(if $(DIFF),--diff)
+
+intellisense:
+	@common/scripts/compile_commands.py

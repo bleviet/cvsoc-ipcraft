@@ -1,0 +1,160 @@
+// Tasks for debugging: see docs/howto_debug_in_vscode.md. They only run the make targets
+// that you can type yourself. GDB_ONCE: the server ends when VS Code stops debugging.
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "program FPGA",
+      "detail": "Load the design of a phase into the FPGA: once after power-up and when you change the phase",
+      "type": "shell",
+      "command": "make program-sof",
+      "options": { "cwd": "${workspaceFolder}/${input:phase}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "intellisense",
+      "detail": "Tell the C/C++ extension how the programs are compiled",
+      "type": "shell",
+      "command": "make intellisense",
+      "problemMatcher": []
+    },
+    {
+      // "Restart" would otherwise use the old server, which is just ending.
+      "label": "wait for gdb-server",
+      "type": "shell",
+      "command": "timeout 10 sh -c 'while pgrep -f \"[g]db-server GDB_ONCE\" >/dev/null; do sleep 0.1; done'; sleep 0.3",
+      "hide": true,
+      "presentation": { "reveal": "never", "panel": "shared", "close": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "gdb-server 04_nios2_led",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/04_nios2_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/04_nios2_led"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "^(Pausing target processor: OK|Processor is already paused)" }
+      }
+    },
+    {
+      "label": "gdb-server 05_hps_led",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/05_hps_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/05_hps_led"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    },
+    {
+      "label": "gdb-server 06_nios2_interrupts",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/06_nios2_interrupts" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/06_nios2_interrupts"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "^(Pausing target processor: OK|Processor is already paused)" }
+      }
+    },
+    {
+      "label": "gdb-server 07_hps_interrupts",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/07_hps_interrupts" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/07_hps_interrupts"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    },
+    {
+      "label": "gdb-server 08_nios2_debug",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/08_nios2_debug" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/08_nios2_debug"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "^(Pausing target processor: OK|Processor is already paused)" }
+      }
+    },
+    {
+      "label": "gdb-server 09_hps_debug",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/09_hps_debug" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/09_hps_debug"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    },
+    {
+      "label": "gdb-server 14_ddr3_hps_test",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/14_ddr3_hps_test" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/14_ddr3_hps_test"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    },
+    {
+      "label": "gdb-server 15_ddr3_fpga_hps",
+      "type": "shell",
+      "command": "make app gdb-server GDB_ONCE=1",
+      "options": { "cwd": "${workspaceFolder}/15_ddr3_fpga_hps" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/15_ddr3_fpga_hps"],
+        "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "phase",
+      "type": "pickString",
+      "description": "Phase",
+      "options": [
+        "04_nios2_led",
+        "05_hps_led",
+        "06_nios2_interrupts",
+        "07_hps_interrupts",
+        "08_nios2_debug",
+        "09_hps_debug",
+        "14_ddr3_hps_test",
+        "15_ddr3_fpga_hps"
+      ]
+    }
+  ]
+}

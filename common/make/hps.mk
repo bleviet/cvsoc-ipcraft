@@ -6,6 +6,7 @@
 #   make deploy-elf    copy the program to a board that runs Linux
 #   make gdb-server    debug: run this in one terminal ...
 #   make gdb           ... and this in a second one (gdb-tui: with source view)
+#                      GDB_ONCE=1: the server ends with the first GDB (for VS Code)
 #
 # A phase sets APP, the name of its program, and RUN_FROM: ocram (the on-chip RAM)
 # or ddr3, which needs an SD card with U-Boot in the board. The sources are in
@@ -20,7 +21,7 @@ ELF = build/app/$(APP).elf
 BIN = build/app/$(APP).bin
 
 .DEFAULT_GOAL := all
-.PHONY: all app download-elf deploy-elf gdb-server gdb gdb-tui
+.PHONY: all app download-elf deploy-elf gdb-server gdb gdb-tui compile-flags
 
 include $(dir $(lastword $(MAKEFILE_LIST)))hps_system.mk
 
@@ -43,6 +44,10 @@ $(ELF): $(APP_SOURCES) $(wildcard software/app/*.h $(HPS_LIB)/* ../ip/*/sw/*.h)
 	    $(HPS_LIB)/startup.S $(HPS_LIB)/hps.c $(HPS_LIB)/gic.c $(APP_SOURCES) -lgcc -o $@ && \
 	  $(ARM_CC)objcopy -O binary $@ $(BIN) && \
 	  $(ARM_CC)size $@)
+
+# For IntelliSense, see common/scripts/compile_commands.py: compiler|folder|flags|sources
+compile-flags:
+	@echo '$(ARM_CC)gcc|.|$(ARM_FLAGS)|$(HPS_LIB)/hps.c $(HPS_LIB)/gic.c $(APP_SOURCES)'
 
 # What hps_restart.tcl waits for in the boot loader, and where the program goes.
 ifeq ($(RUN_FROM),ddr3)
@@ -69,7 +74,8 @@ deploy-elf: $(ELF)
 	scp $(ELF) $(BIN) $(HPS_USER)@$(HPS_IP):/tmp/
 
 gdb-server: usb-ready
-	$(HPS_OPENOCD) -c "gdb_port $(GDB_PORT)" -c "init" -c "hps_restart $(RESTART_WHEN)"
+	$(HPS_OPENOCD) $(if $(GDB_ONCE),-c "fpgasoc.cpu.0 configure -event gdb-detach shutdown") \
+	  -c "gdb_port $(GDB_PORT)" -c "init" -c "hps_restart $(RESTART_WHEN)" -c "echo {Ready for GDB}"
 
 gdb gdb-tui: $(ELF)
 	$(call SWTOOL_GDB,arm-none-eabi-gdb $(if $(filter gdb-tui,$@),-tui) \

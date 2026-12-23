@@ -18,4 +18,7 @@ __pycache__/
 workbench/.site/
 workbench/.state/
 
+# IntelliSense of VS Code (make intellisense)
+.intellisense/
+
 .tcl-lsp/

@@ -13,6 +13,7 @@ make test                                  # network phases on the PC
 make -C <phase> compile check_timing       # one FPGA design: 2 to 10 minutes
 make -C ip generate CORE=<core> [POLICY=adopt|overwrite]
 make compare PHASE=15 [DIFF=1]             # a phase here and in ../cvsoc
+make intellisense                          # .intellisense/ for VS Code: how each C file is compiled
 make -C workbench test site                # steps and pages of the browser interface
 ```
 
