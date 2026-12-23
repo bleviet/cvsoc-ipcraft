@@ -29,9 +29,11 @@ NIOS2_CFLAGS = -Os -g -Wall -Wextra -mno-hw-div -mno-hw-mul \
                -DALT_SINGLE_THREADED=1 -DNIOS2 \
                -Ibsp -Ibsp/HAL/inc -Ibsp/drivers/inc $(addprefix -I,$(APP_INCLUDES))
 
+# -msys-crt0 is the start code of the HAL. That of the compiler neither copies the
+# initial values of variables nor switches interrupts on.
 $(ELF): $(APP_SOURCES) $(APP_HEADERS) $(BSP_DIR)/system.h
 	$(call QTOOL, \
 	  mkdir -p app && \
 	  nios2-elf-gcc $(NIOS2_CFLAGS) $(addprefix ../,$(APP_SOURCES)) -o ../$@ \
-	    -Tbsp/linker.x -Lbsp -lhal_bsp -Wl$(COMMA)--gc-sections && \
+	    -Tbsp/linker.x -Lbsp -msys-crt0=bsp/obj/HAL/src/crt0.o -msys-lib=hal_bsp -Wl$(COMMA)--gc-sections && \
 	  nios2-elf-size ../$@)
