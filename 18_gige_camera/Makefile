@@ -25,11 +25,13 @@ SYSTEM := hps_system
 
 include ../common/make/hps_system.mk
 include ../common/make/board-ssh.mk
+include ../common/make/linux_debug.mk
 
 .DEFAULT_GOAL := test
 .PHONY: host app-cross test sim viewer verify-stream load-fpga run-camd sensor-test deploy-spike probe-mtu sweep
 
 PROGRAMS = camd spike
+DEBUG_LDFLAGS = -static
 
 host:
 	$(foreach p,$(PROGRAMS),$(MAKE) -C software/$(p) OUT=$(CURDIR)/build/host &&) true

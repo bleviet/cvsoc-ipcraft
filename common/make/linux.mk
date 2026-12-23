@@ -5,6 +5,7 @@
 #   make rbf                   the FPGA design alone, as Linux loads it
 #   make app-cross             build the programs of the phase for the board
 #   make deploy BOARD=<ip>     build PROGRAM and restart it on a running board
+#   make debug-server          run PROGRAM on the board for GDB, see linux_debug.mk
 #   make menuconfig            look at the settings of Buildroot
 #
 # A phase sets PHASE and:
@@ -32,6 +33,7 @@ PROGRAMS    ?=
 
 include $(dir $(lastword $(MAKEFILE_LIST)))fpga.mk
 include $(dir $(lastword $(MAKEFILE_LIST)))board-ssh.mk
+include $(dir $(lastword $(MAKEFILE_LIST)))linux_debug.mk
 
 all: buildroot
 

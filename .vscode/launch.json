@@ -1,10 +1,11 @@
-// Debug a program with F5: see docs/howto_debug_in_vscode.md. The design must be in the
-// FPGA (task "program FPGA"). preLaunchTask builds the program and starts the GDB server.
+// Debug a program with F5: see docs/howto_debug_in_vscode.md. preLaunchTask builds the
+// program and starts the GDB server. Programs without an operating system (ARM, Nios II)
+// need the design in the FPGA (task "program FPGA"), the others the Linux of the board.
 //
 // /work: the programs are compiled in a container, where the repository has this path.
 // Not with sourceFileMap: breakpoints would stay pending without a message.
 //
-// customLaunchSetupCommands connect before GDB knows the program. In the usual order
+// ARM, Nios II: customLaunchSetupCommands connect before GDB knows the program. In the usual order
 // VS Code takes it for started if the processor happens to be in a known function,
 // and stops in the start code instead of main().
 {
@@ -223,6 +224,120 @@
         { "text": "monitor arm mcr 15 0 1 0 0 0" },
         { "text": "load" },
         { "text": "tbreak main" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "10 Linux: fpga_led",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 10_linux_led fpga_led",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/10_linux_led/build/debug/fpga_led",
+      "cwd": "${workspaceFolder}/10_linux_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "11 Linux: led_server",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 11_ethernet_hps_led led_server",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/11_ethernet_hps_led/build/debug/led_server",
+      "cwd": "${workspaceFolder}/11_ethernet_hps_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "11 Linux: led_server_pb",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 11_ethernet_hps_led led_server_pb",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/11_ethernet_hps_led/build/debug/led_server_pb",
+      "cwd": "${workspaceFolder}/11_ethernet_hps_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "16 Linux: led_server",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 16_field_update led_server",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/16_field_update/build/debug/led_server",
+      "cwd": "${workspaceFolder}/16_field_update",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "17 Linux: led_opcua_server",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 17_opcua_hps_led led_opcua_server",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/17_opcua_hps_led/build/debug/led_opcua_server",
+      "cwd": "${workspaceFolder}/17_opcua_hps_led",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
+      ],
+      "stopAtEntry": true,
+      "launchCompleteCommand": "exec-continue",
+      "unknownBreakpointHandling": "stop"
+    },
+    {
+      "name": "18 Linux: camd",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "debug-server 18_gige_camera camd",
+      "postDebugTask": "wait for gdb-server",
+      "program": "${workspaceFolder}/18_gige_camera/build/debug/camd",
+      "cwd": "${workspaceFolder}/18_gige_camera",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${workspaceFolder}/common/docker/arm-none-eabi-gdb-wrapper.sh",
+      "miDebuggerServerAddress": "localhost:2346",
+      "targetArchitecture": "arm",
+      "setupCommands": [
+        { "text": "set substitute-path /work ${workspaceFolder}" }
       ],
       "stopAtEntry": true,
       "launchCompleteCommand": "exec-continue",

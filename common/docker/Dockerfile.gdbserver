@@ -1,0 +1,24 @@
+# cvsoc/gdbserver: gdbserver for the Linux of the board, as one static program, so
+# that it runs on every image. `make debug-server` builds this image when needed.
+#
+#   docker build -t cvsoc/gdbserver:14.2 -f common/docker/Dockerfile.gdbserver common/docker/
+#   docker run --rm cvsoc/gdbserver:14.2 > gdbserver
+
+FROM ubuntu:22.04 AS build
+RUN apt-get update -qq && apt-get install -y --no-install-recommends \
+        ca-certificates g++-arm-linux-gnueabihf gcc g++ make texinfo wget xz-utils
+ARG VERSION=14.2
+# The checksum is that of Buildroot (package/gdb/gdb.hash).
+ARG SHA512=7e07941f1fe661288cc571b4964012ceabc1760624fce20320db2f470c01439b2386f859b5288da13204b758e2e3b22a74c68c012178db93b9529b06f1e22ede
+RUN wget -q https://ftp.gnu.org/gnu/gdb/gdb-$VERSION.tar.xz && \
+    echo "$SHA512  gdb-$VERSION.tar.xz" | sha512sum -c && \
+    tar xf gdb-$VERSION.tar.xz && mkdir build && cd build && \
+    ../gdb-$VERSION/configure --host=arm-linux-gnueabihf --enable-gdbserver --disable-gdb \
+        --disable-binutils --disable-gas --disable-ld --disable-gprof --disable-gprofng \
+        --disable-sim --disable-inprocess-agent --disable-nls LDFLAGS=-static && \
+    make -j"$(nproc)" all-gdbserver MAKEINFO=true && \
+    arm-linux-gnueabihf-strip -o /gdbserver gdbserver/gdbserver
+
+FROM ubuntu:22.04
+COPY --from=build /gdbserver /gdbserver
+CMD ["cat", "/gdbserver"]

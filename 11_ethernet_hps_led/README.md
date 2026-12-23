@@ -49,7 +49,8 @@ The board gets its address by DHCP. The login is `root` with the password `root`
 port and with SSH.
 
 In WSL2 the search does not reach the board, because WSL2 has a network of its own. Look up the
-address on the serial port with `ip addr`.
+address on the serial port with `ip addr`. If the board is connected directly to the PC, `make deploy`
+finds it with `BOARD=auto`.
 
 ## Two protocols
 

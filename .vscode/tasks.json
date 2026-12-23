@@ -22,7 +22,7 @@
       // "Restart" would otherwise use the old server, which is just ending.
       "label": "wait for gdb-server",
       "type": "shell",
-      "command": "timeout 10 sh -c 'while pgrep -f \"[g]db-server GDB_ONCE\" >/dev/null; do sleep 0.1; done'; sleep 0.3",
+      "command": "timeout 10 sh -c 'while pgrep -f \"[g]db-server GDB_ONCE|[m]ake debug-server\" >/dev/null; do sleep 0.1; done'; sleep 0.3",
       "hide": true,
       "presentation": { "reveal": "never", "panel": "shared", "close": true },
       "problemMatcher": []
@@ -137,6 +137,90 @@
         "base": "$gcc",
         "fileLocation": ["relative", "${workspaceFolder}/15_ddr3_fpga_hps"],
         "background": { "activeOnStart": true, "beginsPattern": "^make: Entering", "endsPattern": "Ready for GDB" }
+      }
+    },
+    {
+      "label": "debug-server 10_linux_led fpga_led",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=fpga_led",
+      "options": { "cwd": "${workspaceFolder}/10_linux_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/10_linux_led/software/fpga_led"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
+      }
+    },
+    {
+      "label": "debug-server 11_ethernet_hps_led led_server",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=led_server",
+      "options": { "cwd": "${workspaceFolder}/11_ethernet_hps_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/11_ethernet_hps_led/software/led_server"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
+      }
+    },
+    {
+      "label": "debug-server 11_ethernet_hps_led led_server_pb",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=led_server_pb",
+      "options": { "cwd": "${workspaceFolder}/11_ethernet_hps_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/11_ethernet_hps_led/software/led_server_pb"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
+      }
+    },
+    {
+      "label": "debug-server 16_field_update led_server",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=led_server",
+      "options": { "cwd": "${workspaceFolder}/16_field_update" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/16_field_update/software/led_server"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
+      }
+    },
+    {
+      "label": "debug-server 17_opcua_hps_led led_opcua_server",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=led_opcua_server",
+      "options": { "cwd": "${workspaceFolder}/17_opcua_hps_led" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/17_opcua_hps_led/software/led_opcua_server"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
+      }
+    },
+    {
+      "label": "debug-server 18_gige_camera camd",
+      "type": "shell",
+      "command": "make debug-server PROGRAM=camd ARGS=--sim",
+      "options": { "cwd": "${workspaceFolder}/18_gige_camera" },
+      "isBackground": true,
+      "hide": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": {
+        "base": "$gcc",
+        "fileLocation": ["relative", "${workspaceFolder}/18_gige_camera/software/camd"],
+        "background": { "activeOnStart": true, "beginsPattern": "^docker run", "endsPattern": "^Listening on port" }
       }
     }
   ],

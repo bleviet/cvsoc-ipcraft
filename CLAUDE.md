@@ -13,6 +13,7 @@ make test                                  # network phases on the PC
 make -C <phase> compile check_timing       # one FPGA design: 2 to 10 minutes
 make -C ip generate CORE=<core> [POLICY=adopt|overwrite]
 make compare PHASE=15 [DIFF=1]             # a phase here and in ../cvsoc
+make -C 11_ethernet_hps_led debug-server   # a Linux program on the board for GDB (F5 in VS Code)
 make intellisense                          # .intellisense/ for VS Code: how each C file is compiled
 make -C workbench test site                # steps and pages of the browser interface
 ```
@@ -46,6 +47,8 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
   `make buildroot` does.
 - Nios II programs must be linked with `-msys-crt0` and `-msys-lib` (`nios2.mk`). Otherwise gcc takes its own
   start code: the program runs, but initial values are missing and interrupts stay off.
+- With a direct cable the board has a new random IPv6 address at every start, which WSL2 cannot reach. SSH only
+  through `common/scripts/board-ssh.sh` (`BOARD=auto`).
 - JTAG only through the `make` targets: two `jtagd` of different Quartus versions fight for the USB-Blaster.
 - Platform Designer has an old Tcl: no `eq` and `ne`.
 - Designs with the HPS need the compile flow of `hps_system.mk` (DDR3 pins between synthesis and
