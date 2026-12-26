@@ -3,7 +3,7 @@ vlnv:
   vendor: cvsoc
   library: camera
   name: cam_frame_writer
-  version: 1.0.0
+  version: 1.1.0
   versionScheme: major.minor.patch
 scaffold_pack: cvsoc-rtl
 description: Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern.
@@ -103,6 +103,29 @@ busInterfaces:
       - { name: height, direction: out, width: 16 }
       - { name: format, direction: out, width: 2 }
       - { name: valid, direction: out, width: 1 }
+  - name: raw
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: raw_
+    description: Pixels of the sensor, for temporal_denoise
+    conduitPorts:
+      - { name: start, direction: out, width: 1 }
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: clean
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: clean_
+    description: The same pixels, filtered, from temporal_denoise
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: eol, direction: in, width: 1 }
+      - { name: done, direction: in, width: 1 }
 
 memoryMaps:
   import: cam_frame_writer.mm.yml
@@ -131,6 +154,7 @@ fileSets:
       - { path: tb/cam_ddr_in_sim.vhd, type: vhdl, managed: false }
       - { path: tb/cam_frame_writer_behavior.py, type: python, managed: false }
       - { path: tb/cam_frame_writer_registers.py, type: python, managed: false }
+      - { path: tb/cam_frame_writer_sim.vhd, type: vhdl, managed: false }
       - { path: tb/isp_behavior.py, type: python, managed: false }
       - { path: tb/isp_model.py, type: python, managed: false }
       - { path: tb/tpg_model.py, type: python, managed: false }

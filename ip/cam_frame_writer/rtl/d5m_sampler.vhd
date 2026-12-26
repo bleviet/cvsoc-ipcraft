@@ -19,7 +19,7 @@ use ieee.numeric_std.all;
 -- How. `clk` is 96 MHz; both of its edges sample every pin in the I/O
 -- cell's two input registers (cam_ddr_in): one sample every 5.2 ns. Each
 -- line keeps its last 12 samples (62 ns). Once per pixel period, which is
--- `period` cycles of `clk` (2, 3 or 4 for a sensor pixel clock of 48, 32 or
+-- `period` cycles of `clk` (1, 2, 3 or 4 for a sensor pixel clock of 96, 48, 32 or
 -- 24 MHz), one of them, chosen by the line's 4-bit tap, becomes that line's
 -- value for the pixel: tap 0 is the newest sample, each tap further is
 -- 5.2 ns earlier. camd finds the taps with the sensor's test patterns, and

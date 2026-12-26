@@ -1,0 +1,121 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: camera
+  name: temporal_denoise
+  version: 1.0.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc
+description: Averages the frames of a camera over time, and starts again where something moves. The average is in the DDR3.
+targets:
+  - quartus
+
+parameters:
+  - { name: G_MAX_WIDTH, dataType: integer, value: 2592, min: 16, description: "Longest line in pixels, for the line buffers" }
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Registers and memory
+    associatedReset: rst
+  - name: pix_clk
+    direction: in
+    frequency: 96MHz
+    description: Pixels
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: rst
+    memoryMapRef: TEMPORAL_DENOISE_CSR
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata]
+    portWidthOverrides:
+      address: 4
+  # Two ports: Platform Designer lets one port change between reading and writing only
+  # when all answers are there, and then the memory is too slow for the sensor.
+  - name: average_in
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: master
+    physicalPrefix: avr_
+    associatedClock: clk
+    associatedReset: rst
+    description: Reads the average from the DDR3
+    useOptionalPorts: [address, burstcount, read, readdata, readdatavalid, waitrequest]
+    portWidthOverrides:
+      address: 32
+      burstcount: 5
+      readdata: 64
+  - name: average_out
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: master
+    physicalPrefix: avw_
+    associatedClock: clk
+    associatedReset: rst
+    description: Writes the average to the DDR3
+    useOptionalPorts: [address, burstcount, write, writedata, byteenable, waitrequest, writeresponsevalid, response]
+    portWidthOverrides:
+      address: 32
+      burstcount: 5
+      writedata: 64
+      byteenable: 8
+  - name: raw
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: raw_
+    description: Pixels of the sensor, from cam_frame_writer
+    conduitPorts:
+      - { name: start, direction: in, width: 1 }
+      - { name: width, direction: in, width: 12 }
+      - { name: lines, direction: in, width: 12 }
+      - { name: valid, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: done, direction: in, width: 1 }
+  - name: clean
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: clean_
+    description: The filtered pixels, back to cam_frame_writer
+    conduitPorts:
+      - { name: valid, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: eol, direction: out, width: 1 }
+      - { name: done, direction: out, width: 1 }
+
+memoryMaps:
+  import: temporal_denoise.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources
+    files:
+      - { path: rtl/temporal_denoise_pkg.vhd, type: vhdl }
+      - { path: rtl/temporal_denoise_regs.vhd, type: vhdl }
+      - { path: rtl/temporal_denoise_avmm.vhd, type: vhdl }
+      - { path: ../cam_frame_writer/rtl/async_fifo.vhd, type: vhdl, managed: false }
+      - { path: rtl/denoise_pkg.vhd, type: vhdl, managed: false }
+      - { path: rtl/denoise_noise.vhd, type: vhdl, managed: false }
+      - { path: rtl/denoise_filter.vhd, type: vhdl, managed: false }
+      - { path: rtl/denoise_memory.vhd, type: vhdl, managed: false }
+      - { path: rtl/temporal_denoise_core.vhd, type: vhdl, managed: false }
+      - { path: rtl/temporal_denoise.vhd, type: vhdl, managed: false }
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - { path: tb/temporal_denoise_test.py, type: python, managed: false }
+      - { path: tb/denoise_model.py, type: python, managed: false }
+      - { path: tb/temporal_denoise_behavior.py, type: python, managed: false }
+      - { path: tb/temporal_denoise_faults.py, type: python, managed: false }
+      - { path: tb/test_temporal_denoise_behavior.py, type: python, managed: false }
+      - { path: tb/test_temporal_denoise_faults.py, type: python, managed: false }

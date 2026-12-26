@@ -17,7 +17,7 @@ package require qsys
 # -----------------------------------------------------------------------------
 set_module_property DESCRIPTION "Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern."
 set_module_property NAME cam_frame_writer
-set_module_property VERSION 1.0.0
+set_module_property VERSION 1.1.0
 set_module_property INTERNAL false
 set_module_property OPAQUE_ADDRESS_MAP true
 set_module_property AUTHOR "cvsoc"
@@ -208,6 +208,47 @@ add_interface_port frame frame_width width Output 16
 add_interface_port frame frame_height height Output 16
 add_interface_port frame frame_format format Output 2
 add_interface_port frame frame_valid valid Output 1
+
+
+# Interface: raw (ipcraft:busif:conduit:1.0)
+add_interface raw conduit end
+set_interface_property raw associatedClock clk
+set_interface_property raw associatedReset reset_n
+set_interface_property raw ENABLED true
+set_interface_property raw EXPORT_OF ""
+set_interface_property raw PORT_NAME_MAP ""
+set_interface_property raw CMSIS_SVD_VARIABLES ""
+set_interface_property raw SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port raw raw_start start Output 1
+add_interface_port raw raw_width width Output 12
+add_interface_port raw raw_lines lines Output 12
+add_interface_port raw raw_valid valid Output 1
+add_interface_port raw raw_data data Output 12
+add_interface_port raw raw_done done Output 1
+
+
+# Interface: clean (ipcraft:busif:conduit:1.0)
+add_interface clean conduit end
+set_interface_property clean associatedClock clk
+set_interface_property clean associatedReset reset_n
+set_interface_property clean ENABLED true
+set_interface_property clean EXPORT_OF ""
+set_interface_property clean PORT_NAME_MAP ""
+set_interface_property clean CMSIS_SVD_VARIABLES ""
+set_interface_property clean SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port clean clean_valid valid Input 1
+add_interface_port clean clean_data data Input 12
+add_interface_port clean clean_sof sof Input 1
+add_interface_port clean clean_eol eol Input 1
+add_interface_port clean clean_done done Input 1
 
 
 

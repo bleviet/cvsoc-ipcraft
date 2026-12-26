@@ -8,7 +8,8 @@
 Runs all cocotb tests of tb/my_core_behavior.py on the core of the folder. The
 sources come from the .ip.yml, in its order. `replace` exchanges a file with a
 model of it: {"rtl/vendor.vhd": "tb/vendor_sim.vhd"}, `models` adds files for
-components that only the tools of Altera have. With WAVES=1 the run writes a
+components that only the tools of Altera have. `top` names a file in tb/ that is
+the top level instead of the core. With WAVES=1 the run writes a
 waveform next to its results in ip/.sim/.
 """
 
@@ -19,19 +20,21 @@ import yaml
 from cocotb_tools.runner import get_runner
 
 
-def simulate(test_file, module, replace=None, env=None, models=(), **generics):
+def simulate(test_file, module, replace=None, env=None, models=(), top=None, **generics):
     tb = pathlib.Path(test_file).resolve().parent
     core = tb.parent
     spec = yaml.safe_load((core / f"{core.name}.ip.yml").read_text())
     rtl = next(s for s in spec["fileSets"] if s["name"] == "RTL_Sources")["files"]
     sources = [core / (replace or {}).get(f["path"], f["path"]) for f in rtl]
-    sources = [core / m for m in models] + sources
+    before = [core / m for m in models]
+    after = [core / f"tb/{top}.vhd"] if top else []
+    sources = list(dict.fromkeys(p.resolve() for p in before + sources + after))
     # conftest.py names a folder for each test file.
     build = pathlib.Path(os.environ["SIM_BUILD"]) / module
     results = build / "results.xml"
 
     runner = get_runner("ghdl")
-    common = dict(hdl_toplevel=core.name, build_dir=build, parameters=generics)
+    common = dict(hdl_toplevel=top or core.name, build_dir=build, parameters=generics)
     runner.build(sources=sources, build_args=["--std=08"], always=True, **common)
     waves = [f"--wave={build}/{module}.ghw"] if os.environ.get("SIM_WAVES") == "1" else []
     # Under pytest the runner fails the test if a cocotb test fails.

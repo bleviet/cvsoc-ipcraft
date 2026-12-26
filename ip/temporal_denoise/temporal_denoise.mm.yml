@@ -1,0 +1,203 @@
+- name: TEMPORAL_DENOISE_CSR
+  description: Control and status registers of the noise reduction
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: CTRL
+          offset: 0x00
+          access: read-write
+          description: Switches the filter. A change takes effect at the next frame
+          fields:
+            - name: ENABLE
+              bits: "[0:0]"
+              access: read-write
+              resetValue: 0
+              description: "1: filter, 0: the pixels pass unchanged and the memory is not used"
+            - name: RESTART
+              bits: "[1:1]"
+              access: write-self-clearing
+              description: Write 1 to forget the average, for example when the camera shows another part of the sensor
+        - name: STRENGTH
+          offset: 0x04
+          access: read-write
+          description: How much is averaged
+          fields:
+            - name: FRAMES
+              bits: "[3:0]"
+              access: read-write
+              resetValue: 4
+              description: The new frame counts at least 1 part in FRAMES, 1 to 15
+        - name: BASE_ADDR
+          offset: 0x08
+          access: read-write
+          description: Where the average is stored
+          fields:
+            - name: VALUE
+              bits: "[31:0]"
+              access: read-write
+              resetValue: 0
+              description: "Byte address, a multiple of 128. The size is 8 bytes for every 5 pixels of a line (rounded up), times the lines"
+        - name: STATUS
+          offset: 0x0C
+          access: read-only
+          description: What happened to the last frame
+          fields:
+            - name: AVERAGED
+              bits: "[0:0]"
+              access: read-only
+              description: "1: averaged with the frames before, 0: passed unchanged (filter off, or first frame)"
+        - name: NOISE
+          offset: 0x10
+          access: read-only
+          description: Noise that the core measured
+          fields:
+            - name: VALUE
+              bits: "[8:0]"
+              access: read-only
+              description: "Mean difference between a pixel and its true value over two frames, in steps of the 12-bit sensor value, at the most frequent brightness"
+        - name: FRAMES
+          offset: 0x14
+          access: read-only
+          description: Counts the averaged frames
+          fields:
+            - { name: COUNT, bits: "[31:0]", access: read-only, description: Since the reset }
+        - name: MOTION
+          offset: 0x18
+          access: read-only
+          description: How much of the last frame changed by more than the noise
+          fields:
+            - { name: BLOCKS, bits: "[19:0]", access: read-only, description: Blocks of 5 x 4 pixels }
+        - name: FAULTS
+          offset: 0x1C
+          access: read-only
+          description: Counts the frames for which the memory was too slow. The filter then starts again and no pixel is lost
+          fields:
+            - { name: READ_LATE, bits: "[15:0]", access: read-only, description: The average came too late }
+            - { name: WRITE_LATE, bits: "[31:16]", access: read-only, description: "The new average was not stored in time, or with an error" }
+        - name: VERSION
+          offset: 0x20
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - { name: MAJOR, bits: "[23:16]", access: read-only, resetValue: $version.major }
+            - { name: MINOR, bits: "[15:8]", access: read-only, resetValue: $version.minor }
+            - { name: PATCH, bits: "[7:0]", access: read-only, resetValue: $version.patch }
+  versionHistory:
+    registerSets:
+      rs1-2cc45b5f720b72b0:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: CTRL
+                offset: 0
+                access: read-write
+                description: Switches the filter. A change takes effect at the next frame
+                fields:
+                  - name: ENABLE
+                    bits: "[0:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: filter, 0: the pixels pass unchanged and the memory is not used"
+                  - name: RESTART
+                    bits: "[1:1]"
+                    access: write-self-clearing
+                    description: Write 1 to forget the average, for example when the camera shows another part of the sensor
+              - name: STRENGTH
+                offset: 4
+                access: read-write
+                description: How much is averaged
+                fields:
+                  - name: FRAMES
+                    bits: "[3:0]"
+                    access: read-write
+                    resetValue: 4
+                    description: The new frame counts at least 1 part in FRAMES, 1 to 15
+              - name: BASE_ADDR
+                offset: 8
+                access: read-write
+                description: Where the average is stored
+                fields:
+                  - name: VALUE
+                    bits: "[31:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Byte address, a multiple of 128. The size is 8 bytes for every 5 pixels of a line (rounded up), times the lines
+              - name: STATUS
+                offset: 12
+                access: read-only
+                description: What happened to the last frame
+                fields:
+                  - name: AVERAGED
+                    bits: "[0:0]"
+                    access: read-only
+                    description: "1: averaged with the frames before, 0: passed unchanged (filter off, or first frame)"
+              - name: NOISE
+                offset: 16
+                access: read-only
+                description: Noise that the core measured
+                fields:
+                  - name: VALUE
+                    bits: "[8:0]"
+                    access: read-only
+                    description: Mean difference between a pixel and its true value over two frames, in steps of the 12-bit sensor value, at the most frequent brightness
+              - name: FRAMES
+                offset: 20
+                access: read-only
+                description: Counts the averaged frames
+                fields:
+                  - name: COUNT
+                    bits: "[31:0]"
+                    access: read-only
+                    description: Since the reset
+              - name: MOTION
+                offset: 24
+                access: read-only
+                description: How much of the last frame changed by more than the noise
+                fields:
+                  - name: BLOCKS
+                    bits: "[19:0]"
+                    access: read-only
+                    description: Blocks of 5 x 4 pixels
+              - name: FAULTS
+                offset: 28
+                access: read-only
+                description: Counts the frames for which the memory was too slow. The filter then starts again and no pixel is lost
+                fields:
+                  - name: READ_LATE
+                    bits: "[15:0]"
+                    access: read-only
+                    description: The average came too late
+                  - name: WRITE_LATE
+                    bits: "[31:16]"
+                    access: read-only
+                    description: The new average was not stored in time, or with an error
+              - name: VERSION
+                offset: 32
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-2cc45b5f720b72b0
+        crc8: 62
+        crc16: 64428

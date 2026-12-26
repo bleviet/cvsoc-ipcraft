@@ -12,8 +12,8 @@ use work.cam_pkg.all;
 -- camd polls FRAME_COUNT/STATUS and streams the last completed buffer.
 --
 -- Frame sources, selected by PATTERN:
---   0       the D5M sensor: cam_pix (pix_clk domain: capture and the image
---           pipeline) -> async_fifo -> here. A frame starts at a TAG_SOF
+--   0       the D5M sensor: cam_pix (pix_clk domain: capture, the noise reduction
+--           in temporal_denoise, the image pipeline) -> async_fifo -> here. A frame starts at a TAG_SOF
 --           word and is published only if it has exactly WIDTH x HEIGHT
 --           pixels; other frames count in BAD_FRAMES. ISP_CTRL selects what
 --           a pixel is: the raw Bayer sample (1 byte), RGB8 (3 bytes: R, G,
@@ -43,10 +43,12 @@ use work.cam_pkg.all;
 --   3. Conduit to the D5M pins (GPIO header JP1).
 --   4. Conduit with the last completed frame (address, size), for
 --      hdmi_preview.
+--   5. Conduits raw and clean: every pixel goes out to temporal_denoise and
+--      comes back, also when that core is switched off.
 --
 -- Register map (slave interface, 32-bit words):
 --   Offset  Name            Access  Description
---   0x00    ID              R/O     0x43564333 ("CVC3")
+--   0x00    ID              R/O     0x43564334 ("CVC4")
 --   0x04    CTRL            R/W     bit 0: enable (write frames continuously)
 --   0x08    STATUS          R/O     bit 0: busy (writing a frame)
 --                                   bit 1: error (non-OKAY write response;
@@ -106,9 +108,9 @@ use work.cam_pkg.all;
 --                                   R: bit 31 busy, bit 30 PLL locked,
 --                                   [15:0] steps made since the FPGA was
 --                                   loaded, later minus earlier (signed)
---   0xAC    CLK_DIV         R/W     [7:4] sample_clk cycles per pixel: 2, 3, 4
---                                   for a sensor pixel clock of 48, 32,
---                                   24 MHz (reset: 2)
+--   0xAC    CLK_DIV         R/W     [7:4] sample_clk cycles per pixel: 1, 2,
+--                                   3, 4 for a sensor pixel clock of 96,
+--                                   48, 32, 24 MHz (reset: 2)
 --                                   [1:0] use every 1st, 2nd, 4th of those
 --                                   samples only (0, 1, 2; reset: 0)
 --   0xB0    CAP_BITS0..3    R/O     last sensor frame (0xB0..0xBC): [11:0] OR,
@@ -192,6 +194,19 @@ entity cam_frame_writer is
     d5m_scl_in    : in    std_logic;
     d5m_sda_in    : in    std_logic;
 
+    -- ── Conduits: the sensor's pixels to temporal_denoise, and back (pix_clk)
+    raw_start     : out   std_logic;
+    raw_width     : out   std_logic_vector(11 downto 0);
+    raw_lines     : out   std_logic_vector(11 downto 0);
+    raw_valid     : out   std_logic;
+    raw_data      : out   std_logic_vector(11 downto 0);
+    raw_done      : out   std_logic;
+    clean_valid   : in    std_logic;
+    clean_data    : in    std_logic_vector(11 downto 0);
+    clean_sof     : in    std_logic;
+    clean_eol     : in    std_logic;
+    clean_done    : in    std_logic;
+
     -- ── Conduit: last completed frame (to hdmi_preview) ───────────────
     frame_addr    : out   std_logic_vector(31 downto 0);
     frame_width   : out   std_logic_vector(15 downto 0);
@@ -203,7 +218,7 @@ end entity cam_frame_writer;
 
 architecture rtl of cam_frame_writer is
 
-  constant ID_VALUE    : std_logic_vector(31 downto 0) := x"43564333";
+  constant ID_VALUE    : std_logic_vector(31 downto 0) := x"43564334";
   constant BURST_WORDS : natural := 16;   -- 16 x 8 bytes = 128 bytes
 
   constant PAT_SENSOR   : unsigned(1 downto 0) := "00";
@@ -434,6 +449,10 @@ begin
       gam_we    => gam_we,
       gam_addr  => gam_addr,
       gam_data  => gam_data,
+      raw_start => raw_start, raw_width => raw_width, raw_lines => raw_lines,
+      raw_valid => raw_valid, raw_data => raw_data, raw_done => raw_done,
+      clean_valid => clean_valid, clean_data => clean_data, clean_sof => clean_sof,
+      clean_eol => clean_eol, clean_done => clean_done,
       wr_en     => cap_wr_en,
       wr_data   => cap_wr_data,
       wr_full   => cap_wr_full

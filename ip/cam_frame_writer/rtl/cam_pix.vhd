@@ -11,6 +11,8 @@ use work.cam_pkg.all;
 --   d5m_sampler   samples the sensor bus (sample_clk)       14 lines
 --   d5m_capture   frames, lines, trim                       12-bit Bayer
 --        |
+--   raw_* --> temporal_denoise (a core of its own) --> clean_*
+--        |
 --        +--------------------------------------------+     (FMT_RAW: the top
 --        |                                            |      8 bits, untouched)
 --   black level   subtract `black`, clamp at 0        |
@@ -75,6 +77,20 @@ entity cam_pix is
     gam_addr  : in  unsigned(11 downto 0);
     gam_data  : in  std_logic_vector(7 downto 0);
 
+    -- The noise reduction between capture and ISP: a frame starts with raw_start,
+    -- the pixels come back some lines later, clean_done after the last one
+    raw_start   : out std_logic;
+    raw_width   : out std_logic_vector(11 downto 0);
+    raw_lines   : out std_logic_vector(11 downto 0);
+    raw_valid   : out std_logic;
+    raw_data    : out std_logic_vector(11 downto 0);
+    raw_done    : out std_logic;
+    clean_valid : in  std_logic;
+    clean_data  : in  std_logic_vector(11 downto 0);
+    clean_sof   : in  std_logic;
+    clean_eol   : in  std_logic;
+    clean_done  : in  std_logic;
+
     -- to async_fifo
     wr_en     : out std_logic;
     wr_data   : out std_logic_vector(CAP_WORD_WIDTH - 1 downto 0);
@@ -90,10 +106,7 @@ architecture rtl of cam_pix is
     std_logic_vector(to_signed(1024, 13));
 
   -- Capture
-  signal cap_valid, cap_sof, cap_eol : std_logic;
-  signal cap_data    : std_logic_vector(11 downto 0);
   signal frame_start : std_logic;
-  signal frame_done  : std_logic;
   signal f_width     : unsigned(11 downto 0);
   signal f_lines     : unsigned(11 downto 0);
   signal st_lines, st_last_px : std_logic_vector(11 downto 0);
@@ -166,13 +179,17 @@ begin
       pixclk => pixclk,
       enable => enable, div => div, trim => trim,
       max_width => max_width, max_lines => max_lines,
-      px_valid => cap_valid, px_data => cap_data, px_sof => cap_sof, px_eol => cap_eol,
-      frame_start => frame_start, frame_done => frame_done,
+      px_valid => raw_valid, px_data => raw_data, px_sof => open, px_eol => open,
+      frame_start => frame_start, frame_done => raw_done,
       frame_width => f_width, frame_lines => f_lines,
       st_lines => st_lines, st_last_px => st_last_px,
       st_line_period => st_line_period, st_irregular => st_irregular,
       st_bits => st_bits, st_pixclk => st_pixclk
     );
+
+  raw_start <= frame_start;
+  raw_width <= std_logic_vector(f_width);
+  raw_lines <= std_logic_vector(f_lines);
 
   process (clk)
     variable x, y : std_logic;
@@ -202,21 +219,21 @@ begin
       end if;
 
       -- ── Black level, then white balance ─────────────────────────────
-      b1_valid <= cap_valid;
-      b1_sof   <= cap_sof;
-      if cap_valid = '1' then
+      b1_valid <= clean_valid;
+      b1_sof   <= clean_sof;
+      if clean_valid = '1' then
         x := wx;
         y := wy;
-        if cap_sof = '1' then
+        if clean_sof = '1' then
           x := '0';
           y := '0';
         end if;
-        if unsigned(cap_data) > w_black then
-          b1_v <= unsigned(cap_data) - w_black;
+        if unsigned(clean_data) > w_black then
+          b1_v <= unsigned(clean_data) - w_black;
         else
           b1_v <= (others => '0');
         end if;
-        if cap_data(11 downto 4) = x"FF" then
+        if clean_data(11 downto 4) = x"FF" then
           b1_sat <= '1';
         else
           b1_sat <= '0';
@@ -228,7 +245,7 @@ begin
         else
           b1_gain <= w_gain_b;
         end if;
-        if cap_eol = '1' then
+        if clean_eol = '1' then
           wx <= '0';
           wy <= not y;
         else
@@ -276,10 +293,10 @@ begin
       -- ── Output format ───────────────────────────────────────────────
       pk_three <= '0';
       if fmt_f = FMT_RAW then
-        pk_valid <= cap_valid;
-        pk_sof   <= cap_sof;
-        pk_eol   <= cap_eol;
-        pk_bytes <= x"0000" & cap_data(11 downto 4);
+        pk_valid <= clean_valid;
+        pk_sof   <= clean_sof;
+        pk_eol   <= clean_eol;
+        pk_bytes <= x"0000" & clean_data(11 downto 4);
       else
         pk_valid <= g2_valid;
         pk_sof   <= g2_sof;
@@ -351,7 +368,7 @@ begin
       clk => clk,
       in_valid => pk_valid, in_sof => pk_sof, in_eol => pk_eol,
       in_three => pk_three, in_bytes => pk_bytes,
-      frame_done => frame_done, busy => win_busy,
+      frame_done => clean_done, busy => win_busy,
       st_lines => st_lines, st_last_px => st_last_px,
       st_line_period => st_line_period, st_irregular => st_irregular,
       st_bits => st_bits, st_pixclk => st_pixclk,

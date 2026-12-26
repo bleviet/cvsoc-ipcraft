@@ -10,6 +10,7 @@
 | [`virtual_buttons`](virtual_buttons/virtual_buttons.ip.yml) | presses the buttons from the computer, over JTAG | none | `cvsoc-rtl` |
 | [`ddr3_test_master`](ddr3_test_master/ddr3_test_master.ip.yml) | writes and checks memory as a bus master | [6](ddr3_test_master/docs/ddr3_test_master_registers.md) | `cvsoc` |
 | [`cam_frame_writer`](cam_frame_writer/cam_frame_writer.ip.yml) | camera capture, image pipeline, frame buffer | [63](cam_frame_writer/docs/cam_frame_writer_registers.md) | `cvsoc-rtl` |
+| [`temporal_denoise`](temporal_denoise/temporal_denoise.ip.yml) | noise reduction for a camera, averages over time | [9](temporal_denoise/docs/temporal_denoise_registers.md) | `cvsoc` |
 | [`hdmi_preview`](hdmi_preview/hdmi_preview.ip.yml) | shows a frame buffer on HDMI | [9](hdmi_preview/docs/hdmi_preview_registers.md) | `cvsoc-rtl` |
 
 ## Folder of a core

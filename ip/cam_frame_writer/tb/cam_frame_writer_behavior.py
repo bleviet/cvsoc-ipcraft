@@ -126,12 +126,13 @@ class D5M:
     times the frequency of its pixel clock (pix_clk) and here a fixed phase to it.
     The model changes its outputs on the falling edge of pix_clk, away from
     the edges of sample_clk, as it is once camd has calibrated the sampling.
-    Vertical blanking must cover the ISP's two flush lines and the trailer
-    (2 * width + about 100 clocks); the sensor's minimum is 9 lines.
+    Vertical blanking must cover the four lines that temporal_denoise holds back (at
+    the sensor's pace), the ISP's two flush lines and the trailer; the sensor's
+    minimum is 9 lines.
     `pixel(x, y, n)` gives the 12-bit value of pixel (x, y) in frame n.
     """
 
-    def __init__(self, dut, period_ns=40, hblank=24, vblank=400, cycles=2):
+    def __init__(self, dut, period_ns=40, hblank=24, vblank=900, cycles=2):
         self.dut = dut
         self.hblank = hblank
         self.vblank = vblank
@@ -185,7 +186,8 @@ class D5M:
             dut.d5m_d.value = 0
         await periods(self.hblank)
         dut.d5m_fval.value = 0
-        for _ in range(max(self.vblank * self.hold, 2 * width + 120)):
+        lines = 4 * (width + self.hblank) * self.hold + 2 * width + 400
+        for _ in range(max(self.vblank * self.hold, lines)):
             await FallingEdge(dut.pix_clk)
         self.frames_sent += 1
 
@@ -246,7 +248,7 @@ def expected(pattern, fmt, w, h, ox, oy, n):
 @cocotb.test()
 async def test_id_and_sensor_width(dut):
     _, csr = await setup(dut)
-    assert await csr.read(ID) == 0x43564333
+    assert await csr.read(ID) == 0x43564334
     assert await csr.read(SENSOR_WIDTH_REG) == SENSOR_WIDTH
 
 
