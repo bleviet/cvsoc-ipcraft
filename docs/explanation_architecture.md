@@ -39,7 +39,8 @@ IPCraft generates the rest with a *scaffold pack*, a set of templates in
   documentation and the symbol are generated, and a test compares the description with the VHDL.
 
 Both packs add two templates to those of IPCraft: the C header `sw/<core>_regs.h` and the
-register reference `docs/<core>_registers.md`.
+register reference `docs/<core>_registers.md`. Cores of the library `camera` also get `sw/<core>_genicam.xml`,
+with which the camera of phase 18 describes its registers to GigE Vision clients.
 
 The generated files are in the repository. So the phases build without IPCraft, and a review shows
 what a change of the YAML does to the VHDL. `make verify` compares all of them with a fresh

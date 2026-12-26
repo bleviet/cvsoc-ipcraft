@@ -9,6 +9,9 @@
 #ifndef LED_CONTROLLER_REGS_H
 #define LED_CONTROLLER_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define LED_CONTROLLER_SPAN 0x08u
+
 /* DATA (read-write): LED pattern */
 #define LED_CONTROLLER_DATA_OFFSET 0x00u
 #define LED_CONTROLLER_DATA_LED_SHIFT 0u

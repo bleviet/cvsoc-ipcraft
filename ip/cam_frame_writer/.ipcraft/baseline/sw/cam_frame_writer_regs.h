@@ -9,6 +9,9 @@
 #ifndef CAM_FRAME_WRITER_REGS_H
 #define CAM_FRAME_WRITER_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define CAM_FRAME_WRITER_SPAN 0xFCu
+
 /* ID (read-only): Identifies the core */
 #define CAM_FRAME_WRITER_ID_OFFSET 0x00u
 #define CAM_FRAME_WRITER_ID_VALUE_SHIFT 0u

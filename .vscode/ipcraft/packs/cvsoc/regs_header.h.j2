@@ -10,6 +10,9 @@
 #ifndef {{ P }}_REGS_H
 #define {{ P }}_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define {{ P }}_SPAN 0x{{ "%02X" | format(addr_map_size) }}u
+
 {% for reg in registers %}
 /* {{ reg.name }} ({{ reg.access }}){% if reg.description %}: {{ reg.description | replace("\n", " ") | trim }}{% endif %} */
 #define {{ P }}_{{ reg.name | upper }}_OFFSET 0x{{ "%02X" | format(reg.offset) }}u

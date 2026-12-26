@@ -9,6 +9,9 @@
 #ifndef BUTTON_CONTROLLER_REGS_H
 #define BUTTON_CONTROLLER_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define BUTTON_CONTROLLER_SPAN 0x10u
+
 /* DATA (read-only): Current state of the buttons after debouncing */
 #define BUTTON_CONTROLLER_DATA_OFFSET 0x00u
 #define BUTTON_CONTROLLER_DATA_PRESSED_SHIFT 0u

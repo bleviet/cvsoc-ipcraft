@@ -37,6 +37,11 @@ files:
     target: "sw/{{ name }}_regs.h"
     condition: "has_memory_mapped_slave"
 
+  # What a GigE Vision camera tells its clients about the registers of its cores
+  - source: "genicam_registers.xml.j2"
+    target: "sw/{{ name }}_genicam.xml"
+    condition: "has_memory_mapped_slave and library == 'camera'"
+
   # ── Documentation ──────────────────────────────────────────────────────────
   - source: "registers_doc.md.j2"
     target: "docs/{{ name }}_registers.md"

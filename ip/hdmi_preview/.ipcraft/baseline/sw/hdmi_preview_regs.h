@@ -9,6 +9,9 @@
 #ifndef HDMI_PREVIEW_REGS_H
 #define HDMI_PREVIEW_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define HDMI_PREVIEW_SPAN 0x24u
+
 /* ID (read-only): Identifies the core */
 #define HDMI_PREVIEW_ID_OFFSET 0x00u
 #define HDMI_PREVIEW_ID_VALUE_SHIFT 0u

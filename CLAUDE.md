@@ -40,6 +40,8 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 - Platform Designer calls byte addresses `SYMBOLS`. IPCraft's own template writes `BYTES`, which is taken
   for `WORDS` without a message: a master then uses 4 times the address. The packs here correct it
   (`altera_hw_tcl.j2`), and `ip/testing/test_platform_designer.py` checks it. Simulation does not show it.
+- Templates of IPCraft are Nunjucks, not Jinja2: `{% for x in list if … %}` takes the condition for the whole list,
+  without a message. Write an `{% if %}` inside the loop.
 - IPCraft drops a conduit signal named `clk` or `reset` without a message.
 - IPCraft does not create a file that the `.ip.yml` lists as `managed: false`. Write it yourself.
 - Buildroot passes `CFLAGS` and `CPPFLAGS` on the make command line. Programs for Linux use

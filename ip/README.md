@@ -29,6 +29,8 @@ led_controller/
 └── tb/...                           tests of the registers                   generated
 ```
 
+The camera cores also have `sw/<core>_genicam.xml`, generated: their registers for GigE Vision clients.
+
 IPCraft also writes `.ipcraft/baseline/`: what it generated last. With that it recognizes changes
 that somebody made by hand. The folder belongs in version control.
 
@@ -44,7 +46,7 @@ make render                                # symbols, in ../docs/images/
 ```
 
 `testing/` has the helpers of the tests: a bus master that knows the register names, a memory model, and
-the comparison of a memory map with hand-written VHDL.
+the comparison of a memory map with hand-written VHDL and with the GenICam description.
 
 - [How to add a core](../docs/howto_add_an_ip_core.md)
 - [How to change registers](../docs/howto_change_registers.md)

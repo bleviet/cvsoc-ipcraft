@@ -9,6 +9,9 @@
 #ifndef DDR3_TEST_MASTER_REGS_H
 #define DDR3_TEST_MASTER_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define DDR3_TEST_MASTER_SPAN 0x18u
+
 /* CTRL (read-write): Starts a run and selects what it does */
 #define DDR3_TEST_MASTER_CTRL_OFFSET 0x00u
 #define DDR3_TEST_MASTER_CTRL_START_SHIFT 0u

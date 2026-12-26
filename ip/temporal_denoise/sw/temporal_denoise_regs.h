@@ -9,6 +9,9 @@
 #ifndef TEMPORAL_DENOISE_REGS_H
 #define TEMPORAL_DENOISE_REGS_H
 
+/* Bytes from the first register to the end of the last one */
+#define TEMPORAL_DENOISE_SPAN 0x24u
+
 /* CTRL (read-write): Switches the filter. A change takes effect at the next frame */
 #define TEMPORAL_DENOISE_CTRL_OFFSET 0x00u
 #define TEMPORAL_DENOISE_CTRL_ENABLE_SHIFT 0u
