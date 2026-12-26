@@ -55,7 +55,8 @@ def main():
     p.add_argument("--host", required=True)
     p.add_argument("--frames", type=int, default=3)
     p.add_argument("--fps", type=float, default=3.0)
-    p.add_argument("--packet-size", type=int, default=1500)
+    p.add_argument("--packet-size", type=int,
+                   help="GVSP packet size (default: the largest that arrives here)")
     args = p.parse_args()
 
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

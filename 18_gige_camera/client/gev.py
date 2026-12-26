@@ -31,6 +31,9 @@ BUSY = 0x8007
 
 BS_CCP, BS_HEARTBEAT, BS_FIRST_URL = 0x0A00, 0x0938, 0x0200
 BS_SCP0, BS_SCPS0, BS_SCDA0, BS_SCSP0 = 0x0D00, 0x0D04, 0x0D18, 0x0D1C
+SCPS_FIRE, SCPS_DO_NOT_FRAGMENT, SCPS_SIZE = 1 << 31, 1 << 30, 0xFFFF   # bits of SCPS
+PACKET_SIZE = 1500                                 # fits everywhere
+IP_UDP_OVERHEAD = 28                               # counted in the packet size
 CCP_CONTROL = 0x2
 
 REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
@@ -289,8 +292,36 @@ def open_firewall(gvcp, gvsp):
             pass
 
 
-def start_stream(gvcp, gvsp, dest_ip, packet_size=1500):
-    gvcp.write_reg(BS_SCPS0, packet_size)
+def find_packet_size(gvcp, dest_ip, tries=3):
+    """The camera's largest packet if one arrives here in one piece, else 1500. That
+    depends on the MTU of the camera, of this PC's adapter and of a switch between them.
+    Not while a stream is running."""
+    gvcp.write_reg(BS_SCPS0, SCPS_SIZE)                    # the camera takes its largest
+    largest = gvcp.read_reg(BS_SCPS0) & SCPS_SIZE
+    found = min(largest, PACKET_SIZE)
+    rx = Gvsp(timeout=0.2)
+    try:
+        gvcp.write_reg(BS_SCDA0, struct.unpack(">I", socket.inet_aton(dest_ip))[0])
+        gvcp.write_reg(BS_SCP0, rx.port)
+        open_firewall(gvcp, rx)
+        for _ in range(tries if largest > found else 0):   # one may get lost
+            gvcp.write_reg(BS_SCPS0, SCPS_FIRE | SCPS_DO_NOT_FRAGMENT | largest)
+            try:
+                if len(rx.recv_raw()) == largest - IP_UDP_OVERHEAD:
+                    found = largest
+                    break
+            except OSError:                                # timeout
+                pass
+    finally:
+        rx.close()
+        gvcp.write_reg(BS_SCP0, 0)
+        gvcp.write_reg(BS_SCPS0, found)
+    return found
+
+
+def start_stream(gvcp, gvsp, dest_ip, packet_size=None):
+    """packet_size None: the largest that arrives here."""
+    gvcp.write_reg(BS_SCPS0, packet_size or find_packet_size(gvcp, dest_ip))
     gvcp.write_reg(BS_SCDA0, struct.unpack(">I", socket.inet_aton(dest_ip))[0])
     gvcp.write_reg(BS_SCP0, gvsp.port)
     open_firewall(gvcp, gvsp)
@@ -312,7 +343,8 @@ def main():
     sub.add_parser("xml")
     g = sub.add_parser("grab")
     g.add_argument("--frames", type=int, default=1)
-    g.add_argument("--packet-size", type=int, default=1500)
+    g.add_argument("--packet-size", type=int,
+                   help="GVSP packet size (default: the largest that arrives here)")
     g.add_argument("--save", help="write the last frame as a PGM file")
     args = p.parse_args()
 

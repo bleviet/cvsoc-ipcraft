@@ -38,7 +38,8 @@ def main():
     p.add_argument("--interval", type=float, default=10, help="report period, seconds")
     p.add_argument("--fps", type=float, help="AcquisitionFrameRate (default: its maximum)")
     p.add_argument("--pattern", type=int, default=0, help="TestPattern (0 = sensor)")
-    p.add_argument("--packet-size", type=int, default=1500)
+    p.add_argument("--packet-size", type=int,
+                   help="GVSP packet size (default: the largest that arrives here)")
     args = p.parse_args()
 
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

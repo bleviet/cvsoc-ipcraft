@@ -135,6 +135,9 @@ ARM cores read the images through their caches. The camera works without it, but
 cores, and with noise reduction the full 14 fps are not reached. The driver must fit the kernel on the SD card, so it
 needs the kernel that a Linux phase has built here (`make -C ../11_ethernet_hps_led buildroot`).
 
+For the full frame rate the PC must accept large packets: switch on jumbo frames (4 KB or more) in the settings of its
+network adapter. `run-camd` sets up the board's side, and the clients find out by themselves how large the packets may be.
+
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
 WSL cannot receive the stream of the board. There, `verify-stream` and `viewer` use the Python of Windows;

@@ -40,7 +40,9 @@ class Camera:
     """Control channel, stream receiver and the latest frame of one camera."""
 
     def __init__(self, host, port, packet_size):
-        self.host, self.port, self.packet_size = host, port, packet_size
+        self.host, self.port = host, port
+        self.wanted_size = packet_size         # None: find it
+        self.packet_size = None                # not found yet
         self.lock = threading.RLock()          # GVCP exchanges and configuration
         self.gvcp = gev.Gvcp(host, port)
         self.info = self.gvcp.discover()
@@ -50,7 +52,7 @@ class Camera:
         probe.close()
 
         self.rx = gev.Gvsp(timeout=0.5)
-        self.chunk = packet_size - GVSP_OVERHEAD
+        self.chunk = (packet_size or gev.PACKET_SIZE) - GVSP_OVERHEAD
         self.source_port = 0
         self.want_stream = False
         self.online = True
@@ -111,6 +113,9 @@ class Camera:
     def start(self):
         with self.lock:
             self.want_stream = True
+            if not self.packet_size:
+                self.packet_size = self.wanted_size or \
+                    gev.find_packet_size(self.gvcp, self.local_ip)
             self.gvcp.write_reg(gev.BS_SCPS0, self.packet_size)
             self.chunk = (self.gvcp.read_reg(gev.BS_SCPS0) & 0xFFFF) - GVSP_OVERHEAD
             self.source_port = self.gvcp.read_reg(gev.BS_SCSP0) & 0xFFFF
@@ -197,6 +202,7 @@ class Camera:
                     if not ccp & (gev.CCP_CONTROL | 1):          # the camera dropped us
                         self.gvcp.take_control()
                         self.read_config()
+                        self.packet_size = None              # its MTU may be another one
                         if self.want_stream:
                             self.start()
                     elif self.want_stream:
@@ -292,7 +298,8 @@ class Camera:
                      "or update camd on the board (make run-camd).")
         return dict(camera=dict(self.info, host=self.host, local_ip=self.local_ip),
                     online=self.online, streaming=self.want_stream, hint=hint,
-                    config=self.config, stats=dict(self.stats, fps=round(fps, 2), **self.device))
+                    config=self.config, stats=dict(self.stats, fps=round(fps, 2),
+                                                    packet_size=self.chunk + GVSP_OVERHEAD, **self.device))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -396,8 +403,8 @@ def main():
     p.add_argument("--host", help="camera address (default: search every interface)")
     p.add_argument("--port", type=int, default=gev.GVCP_PORT, help="GVCP port")
     p.add_argument("--http-port", type=int, default=8018, help="port of the viewer page")
-    p.add_argument("--packet-size", type=int, default=1500,
-                   help="GVSP packet size; above 1500 the PC's adapter needs jumbo frames")
+    p.add_argument("--packet-size", type=int,
+                   help="GVSP packet size (default: the largest that arrives here)")
     p.add_argument("--no-browser", action="store_true", help="do not open the page")
     p.add_argument("--no-start", action="store_true", help="do not start the stream")
     args = p.parse_args()
@@ -429,6 +436,11 @@ def main():
     try:
         if not args.no_start:
             cam.start()
+            size = cam.chunk + GVSP_OVERHEAD
+            print(f"Packets of {size} bytes" + (
+                "" if size > gev.PACKET_SIZE or args.packet_size else
+                ". Larger ones do not arrive: for the full frame rate switch on jumbo frames "
+                "(4 KB or more) in the settings of this PC's network adapter"))
         if not args.no_browser:
             webbrowser.open(url)
         server.serve_forever()

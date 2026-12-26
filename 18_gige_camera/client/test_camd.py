@@ -363,7 +363,7 @@ class CamdTest(unittest.TestCase):
 
             rx = gev.Gvsp("127.0.0.1")
             try:
-                gev.start_stream(Control(), rx, "127.0.0.1")
+                gev.start_stream(Control(), rx, "127.0.0.1", 1500)
             finally:
                 rx.close()
             self.assertEqual(log, [rx.port])
@@ -394,6 +394,27 @@ class CamdTest(unittest.TestCase):
         finally:
             self.cam.write_reg(gev.BS_SCP0, 0)
             rx.close()
+
+    def test_find_packet_size(self):
+        """The largest packet if it arrives, else 1500; and the stream can start then."""
+        self.assertEqual(gev.find_packet_size(self.cam, "127.0.0.1"), 3796)
+        self.assertEqual(self.cam.read_reg(gev.BS_SCPS0), 3796)
+        self.assertEqual(self.cam.read_reg(gev.BS_SCP0) & 0xFFFF, 0)
+        self.assertTrue(self.grab(1, None)[0]["complete"])
+
+        cam = self.cam
+
+        class SmallMtu:
+            """A path that loses large packets"""
+            addr, read_reg = cam.addr, cam.read_reg
+
+            def write_reg(self, addr, value):
+                if addr == gev.BS_SCPS0 and value & 0xFFFF > 1500:
+                    value &= ~gev.SCPS_FIRE
+                cam.write_reg(addr, value)
+
+        self.assertEqual(gev.find_packet_size(SmallMtu(), "127.0.0.1"), 1500)
+        self.assertEqual(self.cam.read_reg(gev.BS_SCPS0), 1500)
 
 
 if __name__ == "__main__":

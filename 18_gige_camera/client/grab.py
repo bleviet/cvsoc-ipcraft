@@ -68,7 +68,8 @@ def main():
     p.add_argument("--mono", action="store_true", help="PixelFormat Mono8")
     p.add_argument("--skip", type=int, default=1,
                    help="frames to discard first (exposure settling)")
-    p.add_argument("--packet-size", type=int, default=1500)
+    p.add_argument("--packet-size", type=int,
+                   help="GVSP packet size (default: the largest that arrives here)")
     args = p.parse_args()
 
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

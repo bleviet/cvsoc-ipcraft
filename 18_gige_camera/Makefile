@@ -113,6 +113,20 @@ load-driver: driver
 PIXCLK_MHZ ?=
 CAMD_CLOCK  = $(if $(PIXCLK_MHZ),--pixclk-mhz $(PIXCLK_MHZ))
 
+# MTU of the board's network port, for large packets: 3796 is the most it can send. Empty:
+# leave it. It is set twice, because the driver of Linux 6.6 restarts the port before it
+# stores the new value: after the first time the port still rejects large packets. The
+# link is away for some seconds, so the board does this on its own, and we wait.
+BOARD_MTU ?= 3796
+
+define SET_MTU
+$(if $(BOARD_MTU),$(SSH) 'test "$$(cat /sys/class/net/eth0/mtu)" = $(BOARD_MTU) || \
+  { echo "Setting the MTU of the board to $(BOARD_MTU)"; \
+    nohup sh -c "sleep 1; ip link set eth0 mtu $$(($(BOARD_MTU) - 4)); ip link set eth0 mtu $(BOARD_MTU)" >/dev/null 2>&1 & }'
+@n=0; until $(SSH) 'test "$$(cat /sys/class/net/eth0/mtu)" = $(BOARD_MTU)' 2>/dev/null; do \
+  n=$$((n+1)); test $$n -lt 20 || { echo "Error: the board does not come back" >&2; exit 1; }; sleep 1; done)
+endef
+
 define SEND_CAMD
 $(REQUIRE_BOARD)
 $(SSH) '$(STOP_CAMD)'
@@ -120,6 +134,8 @@ $(call SEND,build/arm/camd,/tmp/camd)
 endef
 
 run-camd: app-cross
+	$(REQUIRE_BOARD)
+	$(SET_MTU)
 	$(SEND_CAMD)
 	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) > /tmp/camd.log 2>&1 & \
 	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 60; do sleep 1; n=$$((n+1)); done; \

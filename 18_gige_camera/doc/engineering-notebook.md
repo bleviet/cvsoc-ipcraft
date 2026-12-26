@@ -569,9 +569,9 @@ Received by the viewer on Windows, 5 to 6 s per mode, USB 3 network adapter, dir
 
 At 96 MHz the sensor reads 14.05 fps at full resolution and 34.3 fps with binning 2. About 44 MB/s
 arrived, so full resolution and `RGB8` were limited by the way to the PC, see
-[the next section](#full-sensor-speed-what-limits-the-stream). The packet size needs an MTU
-of 3796 on the board (`ip link set eth0 mtu 3796`), at least that on the PC, and
-`VIEWER_ARGS="--packet-size 3796"`.
+[the next section](#full-sensor-speed-what-limits-the-stream). Packets of 3796 bytes need an MTU
+of at least that on the PC (jumbo frames, in the settings of the network adapter). `run-camd` sets it on the
+board (`BOARD_MTU`), and the clients take large packets if a test packet arrives.
 
 **96 MHz is the default** since 2026-12-26. The table above is with fast edges of the data outputs
 (slew rate 7). Then the line DOUT[9] read right at a single point, and starts were luck: in one series 4 of
@@ -623,9 +623,10 @@ flow control on again and two sending threads:
 - **Frames get lost in the PC, too.** The Intel I211 discarded packets while the PC was busy: 22 to 30 of 184 frames
   were incomplete during an FPGA build, 6 of 184 without it. With 2048 instead of 256 receive buffers (Windows: properties of the
   adapter, "Receive Buffers") the next measurements had none.
-- **The board loses large packets that it receives** when its MTU is 3796: of pings with 3000 bytes none came back, of
-  small ones all. The stream is not affected, but copying a file to the board stalls. A route that asks the PC for small TCP
-  packets helps: `ip route replace <network> dev eth0 advmss 1460`.
+- **Set the MTU of the board twice.** After `ip link set eth0 mtu 3796` the board sent large packets, but lost all that it
+  received: of pings with 3000 bytes none came back, and copying a file to the board stalled. The driver of Linux 6.6
+  (`stmmac_change_mtu`) restarts the port before it stores the new MTU, so the port is set up for the old one and rejects large
+  packets. A second change, for example first to 3792 and then to 3796, sets it up right. `run-camd` does that.
 
 #### Images through the cache
 
@@ -652,8 +653,8 @@ Without a router the board gets another address at every start. These two comman
 network by itself. A new SD card image does not have the script.
 
 ```bash
+ip link set eth0 up
 ip addr replace 169.254.41.94/16 brd + dev eth0 label eth0:0
-ip route replace 169.254.0.0/16 dev eth0 src 169.254.41.94 advmss 1460
 ```
 
 ### Image pipeline in the FPGA
