@@ -12,20 +12,21 @@ static double clampd(double v, double lo, double hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* Analog gain in 1/8 steps, with the 2x multiplier above 7.875. Beyond the
- * analog maximum (15.75) the digital gain takes over, 1 + n/8 with n up to
- * 120: white balance still works when the exposure needs all the analog
- * gain (red or blue gain = gain * ratio). */
+/* Analog gain in 1/8 steps, with the 2x multiplier above 7.875, times the
+ * digital gain's first step (MT9P001_WHITE_GAIN). Beyond the analog maximum
+ * (15.75) the digital gain rises, 1 + n/8 with n up to 120: white balance
+ * still works when the exposure needs all the analog gain (red or blue gain =
+ * gain * ratio). */
 static uint16_t gain_code(double gain)
 {
-    unsigned digital;
+    unsigned digital = 1;                             /* MT9P001_WHITE_GAIN */
 
-    gain = clampd(gain, 1.0, MT9P001_GAIN_MAX);
+    gain = clampd(gain, 1.0, MT9P001_GAIN_MAX / MT9P001_WHITE_GAIN);
     if (gain <= 63 / 8.0)
-        return (uint16_t)clampd(round(gain * 8), 8, 63);
+        return (uint16_t)(digital << 8 | (unsigned)clampd(round(gain * 8), 8, 63));
     if (gain <= 15.75)
-        return (uint16_t)(1u << 6 | (unsigned)clampd(round(gain * 4), 8, 63));
-    digital = (unsigned)clampd(round((gain / 15.75 - 1.0) * 8), 0, 120);
+        return (uint16_t)(digital << 8 | 1u << 6 | (unsigned)clampd(round(gain * 4), 8, 63));
+    digital = (unsigned)clampd(round((gain * MT9P001_WHITE_GAIN / 15.75 - 1.0) * 8), 1, 120);
     return (uint16_t)(digital << 8 | 1u << 6 | 63);
 }
 
@@ -237,6 +238,8 @@ int mt9p001_setup(struct i2c_bus *b, double xclkin_hz, double pixclk_hz)
      * skip or binning. */
     return wr(b, MT9P001_OUTPUT_CONTROL, output_control) |
            wr(b, MT9P001_PIXEL_CLOCK, 0) |
+           wr(b, MT9P001_BLC_DELTA_THRESHOLDS, MT9P001_BLC_DELTA_RUN) |
+           wr(b, MT9P001_BLC_TARGET_THRESHOLDS, MT9P001_BLC_TARGET_RUN) |
            wr(b, MT9P001_READ_MODE_2, MT9P001_READ_MODE_2_RUN) |
            wr(b, MT9P001_ROW_ADDR_MODE, 0) |
            wr(b, MT9P001_COL_ADDR_MODE, 0);
@@ -279,10 +282,14 @@ int mt9p001_set_exposure(struct i2c_bus *b, const struct mt9p001_regs *r)
     return rc ? -1 : 0;
 }
 
+/* The test patterns must arrive as they were written: neither Row BLC, nor
+ * the black offset, nor the digital gain that every gain code has. */
 int mt9p001_test_colors(struct i2c_bus *b, uint16_t green, uint16_t red, uint16_t blue)
 {
+    static const struct mt9p001_regs unity = { .gain_green = 8, .gain_red = 8, .gain_blue = 8 };
+
     return wr(b, MT9P001_READ_MODE_2, MT9P001_READ_MODE_2_RUN & ~MT9P001_READ_MODE_2_DEFAULT) |
-           wr(b, MT9P001_ROW_BLACK_OFFSET, 0) |
+           wr(b, MT9P001_ROW_BLACK_OFFSET, 0) | write_gains(b, &unity) |
            wr(b, MT9P001_TEST_GREEN, green) | wr(b, MT9P001_TEST_RED, red) |
            wr(b, MT9P001_TEST_BLUE, blue) | wr(b, MT9P001_TEST_PATTERN, 0x0001);
 }
@@ -293,8 +300,5 @@ int mt9p001_color_field(struct i2c_bus *b, int on, uint16_t value)
         return wr(b, MT9P001_TEST_PATTERN, 0) |
                wr(b, MT9P001_READ_MODE_2, MT9P001_READ_MODE_2_RUN) |
                wr(b, MT9P001_ROW_BLACK_OFFSET, MT9P001_ROW_BLACK_OFFSET_DEFAULT);
-    return wr(b, MT9P001_READ_MODE_2, MT9P001_READ_MODE_2_RUN & ~MT9P001_READ_MODE_2_DEFAULT) |
-           wr(b, MT9P001_ROW_BLACK_OFFSET, 0) |
-           wr(b, MT9P001_TEST_GREEN, value) | wr(b, MT9P001_TEST_RED, value) |
-           wr(b, MT9P001_TEST_BLUE, value) | wr(b, MT9P001_TEST_PATTERN, 0x0001);
+    return mt9p001_test_colors(b, value, value, value);
 }

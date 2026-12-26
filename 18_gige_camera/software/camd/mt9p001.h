@@ -56,6 +56,8 @@
 #define MT9P001_GREEN2_GAIN     0x2E
 #define MT9P001_GLOBAL_GAIN     0x35
 #define MT9P001_ROW_BLACK_OFFSET 0x4B
+#define MT9P001_BLC_DELTA_THRESHOLDS  0x5D      /* high << 8 | low */
+#define MT9P001_BLC_TARGET_THRESHOLDS 0x5F      /* high << 8 | low */
 #define MT9P001_TEST_PATTERN    0xA0    /* MT9P031-style test pattern block */
 #define MT9P001_TEST_GREEN      0xA1
 #define MT9P001_TEST_RED        0xA2
@@ -90,6 +92,26 @@
 #define MT9P001_READ_MODE_2_RUN \
     (MT9P001_READ_MODE_2_DEFAULT | MT9P001_MIRROR_ROW | MT9P001_MIRROR_COLUMN)
 #define MT9P001_ROW_BLACK_OFFSET_DEFAULT 0x0028
+
+/* Bright light in a row shifts the black level of that whole row. Row BLC
+ * takes the shift out again: it subtracts what the covered columns read. It
+ * runs out of range when a row lies too far below the others, and that row
+ * then turns out too dark: a dark, greenish stripe across the image.
+ *
+ * So the analog black level, which the sensor regulates to the target
+ * thresholds, is raised by 0x20 from the power-up values (0x231D and 0x2D13).
+ * Both registers move together: the high delta threshold must not be below
+ * the high target threshold. Row BLC still brings black to Row_Black_Target.
+ * Measured on the board (2026-12-26): see "Dark stripes" in
+ * doc/engineering-notebook.md. */
+#define MT9P001_BLC_RAISE               0x2020
+#define MT9P001_BLC_TARGET_RUN          (0x231D + MT9P001_BLC_RAISE)
+#define MT9P001_BLC_DELTA_RUN           (0x2D13 + MT9P001_BLC_RAISE)
+/* The higher black level costs the top of the ADC's range: a clipped pixel
+ * would read about 246 of 255, and neither the pipeline nor a client would
+ * take it for clipped. The digital gain's first step brings it back to full
+ * scale. It is always on, and a gain of 1 means the sensor's gain with it. */
+#define MT9P001_WHITE_GAIN              1.125
 
 /* The 2592 x 1944 active image starts at column 16, row 54 (datasheet
  * Tables 4 and 5). Unmirrored, its first row reads G1 R G1 R..., so the CFA
@@ -171,8 +193,9 @@ int mt9p001_set_exposure(struct i2c_bus *bus, const struct mt9p001_regs *r);
 /* Test pattern: on = 0 restores the image; otherwise every pixel = value.
  * The pattern enters the data path ahead of the digital black-level
  * correction, so Row BLC (which would turn every value into
- * Row_Black_Target) and the default black offset are switched off while it
- * is on. */
+ * Row_Black_Target), the default black offset and the digital gain are
+ * switched off while it is on. Switching the pattern off leaves the gains at
+ * 1: mt9p001_apply or mt9p001_set_exposure must follow. */
 int mt9p001_color_field(struct i2c_bus *bus, int on, uint16_t value);
 /* Color field with one value per Bayer colour: neighbours differ, so the
  * data lines switch at every pixel (for the sampling phase, see
@@ -181,6 +204,6 @@ int mt9p001_test_colors(struct i2c_bus *bus, uint16_t green, uint16_t red, uint1
 /* Slew rates (0..7) used from the next mt9p001_setup on. */
 void mt9p001_output_slew(unsigned dout, unsigned pixclk);
 /* The gain a gain register value gives (analog x digital). */
-double mt9p001_gain_value(uint16_t code);
+double mt9p001_gain_value(uint16_t code);   /* with MT9P001_WHITE_GAIN in it */
 
 #endif /* MT9P001_H */

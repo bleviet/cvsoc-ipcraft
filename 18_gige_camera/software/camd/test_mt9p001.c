@@ -1,5 +1,6 @@
 /*
- * test_mt9p001.c — host unit test of the MT9P001 timing model (make check).
+ * test_mt9p001.c — host unit test of the MT9P001 timing model and of the
+ * registers the driver writes (make check).
  *
  * Expected values follow from the datasheet equations in mt9p001.h.
  */
@@ -10,6 +11,8 @@
 #include "mt9p001.h"
 
 static int failures;
+
+#define WHITE (1 << 8)          /* digital gain 1 + 1/8, in every gain code */
 
 #define CHECK(cond) do { \
     if (!(cond)) { \
@@ -24,6 +27,74 @@ static struct mt9p001_mode full_res(double fps, double pixclk)
         .width = 2592, .height = 1944, .frame_rate = fps, .exposure_us = 10000,
         .gain = 1.0, .wb_red = 1.0, .wb_blue = 1.0, .pixclk_hz = pixclk, .hb_min = MT9P001_HBMIN_DEFAULT,
     };
+}
+
+/* A sensor on the I2C bus that keeps what is written to its registers. */
+struct sensor {
+    int scl, sda, bits;                 /* line levels; bits of the transfer so far */
+    uint32_t shift;
+    uint16_t reg[256];
+};
+
+static void sensor_drive(void *ctx, int scl_low, int sda_low)
+{
+    struct sensor *s = ctx;
+    int scl = !scl_low, sda = !sda_low;
+
+    if (scl && s->scl && sda != s->sda) {
+        s->bits = 0;                    /* START or STOP */
+    } else if (scl && !s->scl) {
+        if (s->bits % 9 != 8)           /* every ninth bit is the acknowledge */
+            s->shift = s->shift << 1 | (uint32_t)sda;
+        if (++s->bits == 36)            /* address, register, value */
+            s->reg[s->shift >> 16 & 0xFF] = (uint16_t)s->shift;
+    }
+    s->scl = scl;
+    s->sda = sda;
+}
+
+static int sensor_sense(void *ctx)
+{
+    struct sensor *s = ctx;
+
+    return s->scl | (s->bits % 9 == 0 ? 0 : s->sda) << 1;       /* always acknowledges */
+}
+
+static void test_registers(void)
+{
+    struct sensor s = { .scl = 1, .sda = 1 };
+    struct i2c_bus bus = { &s, sensor_drive, sensor_sense, 0 };
+    struct mt9p001_mode m = full_res(14.0, 96e6);
+    struct mt9p001_regs r;
+
+    CHECK(mt9p001_setup(&bus, 24e6, 24e6) == 0);
+    CHECK(s.reg[MT9P001_READ_MODE_2] == MT9P001_READ_MODE_2_RUN);
+    /* The analog black level is raised, and the high delta threshold is not
+     * below the high target threshold. */
+    CHECK(s.reg[MT9P001_BLC_TARGET_THRESHOLDS] == 0x433D);
+    CHECK(s.reg[MT9P001_BLC_DELTA_THRESHOLDS] >> 8 >= s.reg[MT9P001_BLC_TARGET_THRESHOLDS] >> 8);
+
+    /* An image: Row BLC on, every gain with the digital step for full white. */
+    mt9p001_compute(&m, &r);
+    CHECK(mt9p001_apply(&bus, &r) == 0);
+    CHECK(s.reg[MT9P001_GREEN1_GAIN] == (WHITE | 8) && s.reg[MT9P001_GREEN2_GAIN] == (WHITE | 8));
+
+    /* A test pattern must arrive as written, also after an image: the
+     * calibration of the pixel bus compares exact values. */
+    CHECK(mt9p001_test_colors(&bus, 0x249, 0xDB6, 0x924) == 0);
+    CHECK(s.reg[MT9P001_TEST_GREEN] == 0x249 && s.reg[MT9P001_TEST_RED] == 0xDB6);
+    CHECK(s.reg[MT9P001_TEST_BLUE] == 0x924 && s.reg[MT9P001_TEST_PATTERN] == 1);
+    CHECK(!(s.reg[MT9P001_READ_MODE_2] & MT9P001_READ_MODE_2_DEFAULT));
+    CHECK(s.reg[MT9P001_ROW_BLACK_OFFSET] == 0);
+    for (int i = MT9P001_GREEN1_GAIN; i <= MT9P001_GREEN2_GAIN; i++)
+        CHECK(mt9p001_gain_value(s.reg[i]) == 1.0);
+
+    /* And back to an image. */
+    CHECK(mt9p001_color_field(&bus, 0, 0) == 0);
+    CHECK(mt9p001_apply(&bus, &r) == 0);
+    CHECK(s.reg[MT9P001_READ_MODE_2] == MT9P001_READ_MODE_2_RUN && !s.reg[MT9P001_TEST_PATTERN]);
+    CHECK(s.reg[MT9P001_ROW_BLACK_OFFSET] == MT9P001_ROW_BLACK_OFFSET_DEFAULT);
+    CHECK(s.reg[MT9P001_RED_GAIN] == (WHITE | 8));
 }
 
 int main(void)
@@ -170,24 +241,38 @@ int main(void)
     m = full_res(3.0, 25e6);
     m.gain = 2.0;
     mt9p001_compute(&m, &r);
-    CHECK(r.gain_green == 16);
+    CHECK(r.gain_green == (WHITE | 16));
     m.gain = 10.0;
     mt9p001_compute(&m, &r);
-    CHECK(r.gain_green == (1 << 6 | 40));
+    CHECK(r.gain_green == (WHITE | 1 << 6 | 40));
 
     /* White balance: red and blue gains relative to green. */
     m.gain = 2.0;
     m.wb_red = 1.5;
     m.wb_blue = 0.25;
     mt9p001_compute(&m, &r);
-    CHECK(r.gain_green == 16 && r.gain_red == 24 && r.gain_blue == 8);   /* blue: 1.0 minimum */
+    CHECK(r.gain_green == (WHITE | 16) && r.gain_red == (WHITE | 24) && r.gain_blue == (WHITE | 8));   /* blue: 1.0 minimum */
     /* Past the analog maximum, the digital gain (1 + n/8) makes up the rest:
-     * 15.75 * 1.875 = 15.75 analog x (1 + 7/8). */
+     * 15.75 * 1.875 * 1.125 = 15.75 analog x (1 + 9/8), rounded. */
     m.gain = 15.75;
     m.wb_red = 1.0;
     m.wb_blue = 1.875;
     mt9p001_compute(&m, &r);
-    CHECK(r.gain_green == (1 << 6 | 63) && r.gain_blue == (7 << 8 | 1 << 6 | 63));
+    CHECK(r.gain_green == (WHITE | 1 << 6 | 63) && r.gain_blue == (9 << 8 | 1 << 6 | 63));
+    /* Every gain keeps the digital step that brings a clipped pixel to full
+     * scale, and the steps between the ranges are no larger than a code. */
+    m.wb_blue = 1.0;
+    for (double g = 1.0, last = 0; g <= 63.0; g *= 1.01) {
+        double got;
+
+        m.gain = g;
+        mt9p001_compute(&m, &r);
+        got = mt9p001_gain_value(r.gain_green) / MT9P001_WHITE_GAIN;
+        CHECK((r.gain_green >> 8) >= 1);
+        CHECK(got >= last);
+        CHECK(fabs(got / g - 1.0) < 0.07);
+        last = got;
+    }
 
     /* A longer shortest row: the blanking register makes it, the rate follows. */
     m = full_res(100.0, 96e6);
@@ -200,6 +285,8 @@ int main(void)
     m.line_min = 1000;                  /* shorter than the sensor's own: no effect */
     mt9p001_compute(&m, &r);
     CHECK(r.horz_blank == 0);
+
+    test_registers();
 
     if (failures) {
         fprintf(stderr, "test_mt9p001: %d failure(s)\n", failures);

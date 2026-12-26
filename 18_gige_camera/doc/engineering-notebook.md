@@ -835,7 +835,7 @@ target, 110 by default:
   scales exposure × gain by (target − 10) / (mean − 10), at most 64× up and 16× down,
   with a ±8 % dead band. Exposure goes up first, to the frame time
   (213 ms at full resolution); gain (noise) only after that, up to 63
-  (analog to 15.75, then digital). A
+  (analog to 15.75, then digital, on top of a [fixed 1.125](#dark-stripes)). A
   frame with over 25 % clipped cells steps down at least 2×, and more the more of it clips; a few clipped
   highlights, such as a lamp or a window, are normal at the right exposure.
 - **Sensor:** only shutter width and gain change, synchronized to a frame
@@ -947,6 +947,52 @@ camd: AE settled: mean 117 (target 110, 1.5 % clipped), exposure 273059 us, gain
 ```
 
 Before white balance the same ceiling read G 127, R 113, B 81: yellow-green.
+
+### Dark stripes
+
+**Symptom** (2026-12-26): in a dark room with a bright, moving light at the right edge, a horizontal stripe of about
+40 rows was darker than the rest over the whole width, at a changing height. It had a green tint: the same amount is
+missing in every Bayer pixel, and white balance multiplies red and blue by more than green.
+
+**Cause.** Bright light in a row shifts the black level of that whole row, by up to 20 of 255 at gain 21. The sensor's
+Row BLC takes the shift out: it subtracts what the covered columns (physical columns 2666 to 2734) read in the same row.
+This works while the row lies in its range. Where a row lies too far below the others, the correction reaches a limit and the
+row stays too dark. The covered columns show it: with Row BLC on they read at most about 24.6, and only the
+rows at this value have the error:
+
+| Covered columns read | Error of the image in these rows (mean) |
+|---|---|
+| 6 to 22 | −0.3 to +0.5 |
+| 22 to 24 | −1.1 |
+| 24 to 26 | −4.5, down to −10 |
+
+**Fix.** The sensor regulates its analog black level to the thresholds in R0x5F. camd raises them by 0x20 (R0x5F
+0x231D → 0x433D, and R0x5D 0x2D13 → 0x4D33, because its high threshold must not be lower). All rows then lie
+further from the limit; Row BLC still brings black to 10. Measured in one scene with a moving light, the
+settings changed every 3 seconds:
+
+| Black level | Frames | With a dark stripe (over 2.5) | Deepest |
+|---|---|---|---|
+| Power-up value | 218 | 49 | −9.2 |
+| + 0x10 | 219 | 13 | −4.7 |
+| + 0x20 | 219 | 0 | −2.1 |
+
+Two more runs with the finished firmware (6 minutes) gave 0 stripes in 1610 frames, and 10 in 1608 with the power-up values in between.
+A stripe is counted against the median of the same 3 seconds and against the rows around it. Against the median of a whole
+long run, a change of the light in the room looks like a stripe too.
+
+**What it costs.** The higher black level takes the top of the ADC's range: a clipped pixel read 246 to 250 instead of 255, below
+the value from which the pipeline and the clients take a pixel for clipped. So the first step of the sensor's digital gain,
+1.125, is always on; clipped pixels read 255 again. Gain 1 is now the sensor's gain 1.125, so the same exposure time and gain
+give an image 12 % brighter than before. The sensor's test patterns pass through the digital gain too, and the calibration
+of the pixel bus compares exact values: camd sets the gain to 1 while a pattern is on.
+
+**Not the cause**, each ruled out by a measurement: lost packets, the image pipeline (the stripe is in `BayerGR8`),
+the automatic exposure, a restart of the stream, the readout window. A correction in the FPGA from the same
+covered columns was not needed.
+
+To look for it: `camd --sensor-reg 0x02=142` moves the window over the covered columns (the first 68 columns of the image),
+`0x20=0xC000` switches Row BLC off, and `0x02=16 0x20=0xC040` goes back.
 
 ### HDMI preview
 
