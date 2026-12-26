@@ -5,6 +5,12 @@
  * packet_size - 36 bytes each (the last one may be short), and a trailer
  * (packet N+1). Payload packets are sent scatter-gather from the frame
  * buffer with sendmmsg(), as measured in M0 (ADR-001).
+ *
+ * The kernel copies the payload, and from the uncached frame buffer that
+ * takes one core of the DE10-Nano longer than the sensor needs for a frame
+ * at 96 MHz. So a second thread sends too: both take batches of packets in
+ * turn. Batches can arrive out of order, which GVSP allows: the packet ID
+ * tells where the data belongs. Leader and trailer stay first and last.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -45,18 +51,85 @@ static void set_dont_fragment(int fd, int on)
     setsockopt(fd, IPPROTO_IP, IP_MTU_DISCOVER, &v, sizeof(v));
 }
 
+/* The payload packets of one frame. Both senders take batches from it until
+ * none is left. */
+struct payload {
+    int                       fd;
+    const struct sockaddr_in *dest;
+    const uint8_t            *data;
+    size_t                    size, chunk;
+    uint32_t                  npackets;
+    uint16_t                  block_id;
+    uint32_t                  next;                 /* first packet ID not taken (atomic) */
+    int                       failed;               /* errno of the first error (atomic) */
+};
+
+static void send_payload(struct payload *p)
+{
+    struct mmsghdr msgs[BATCH];
+    struct iovec   iov[BATCH][2];
+    uint8_t        hdrs[BATCH][GVSP_HDR_LEN];
+    uint32_t       id;
+
+    while (!__atomic_load_n(&p->failed, __ATOMIC_RELAXED) &&
+           (id = __atomic_fetch_add(&p->next, BATCH, __ATOMIC_RELAXED)) <= p->npackets) {
+        int n = 0;
+
+        while (n < BATCH && id + n <= p->npackets) {
+            size_t off = (size_t)(id + n - 1) * p->chunk;
+            size_t len = p->size - off < p->chunk ? p->size - off : p->chunk;
+
+            gvsp_header(hdrs[n], p->block_id, GVSP_FORMAT_PAYLOAD, id + n);
+            iov[n][0] = (struct iovec){ hdrs[n], GVSP_HDR_LEN };
+            iov[n][1] = (struct iovec){ (void *)(p->data + off), len };
+            msgs[n].msg_hdr = (struct msghdr){
+                .msg_name = (void *)p->dest, .msg_namelen = sizeof(*p->dest),
+                .msg_iov = iov[n], .msg_iovlen = 2,
+            };
+            n++;
+        }
+        for (int done = 0; done < n; ) {
+            int r = sendmmsg(p->fd, msgs + done, n - done, 0);
+
+            if (r < 0) {
+                if (errno == EINTR || errno == ENOBUFS || errno == EAGAIN)
+                    continue;
+                __atomic_store_n(&p->failed, errno, __ATOMIC_RELAXED);
+                return;
+            }
+            done += r;
+        }
+    }
+}
+
+static void *helper_thread(void *arg)
+{
+    struct streamer *s = arg;
+
+    pthread_mutex_lock(&s->job_lock);
+    while (!s->helper_stop) {
+        if (!s->job) {
+            pthread_cond_wait(&s->job_changed, &s->job_lock);
+            continue;
+        }
+        pthread_mutex_unlock(&s->job_lock);
+        send_payload(s->job);
+        pthread_mutex_lock(&s->job_lock);
+        s->job = NULL;
+        pthread_cond_broadcast(&s->job_changed);
+    }
+    pthread_mutex_unlock(&s->job_lock);
+    return NULL;
+}
+
 static int send_frame(struct streamer *s, const struct stream_cfg *st,
                       const struct image_cfg *img, const uint8_t *data, uint64_t ts)
 {
-    static struct mmsghdr msgs[BATCH];
-    static struct iovec   iov[BATCH][2];
-    static uint8_t        hdrs[BATCH][GVSP_HDR_LEN];
     uint8_t pkt[GVSP_HDR_LEN + 36];
     size_t size = cam_payload_size(img);
     size_t chunk = st->packet_size - GVSP_PACKET_OVERHEAD;
     uint32_t npackets = (uint32_t)((size + chunk - 1) / chunk);
-    uint32_t id = 1;
-    size_t off = 0;
+    struct payload p;
 
     if (++s->block_id == 0)          /* block ID 0 is reserved */
         s->block_id = 1;
@@ -77,34 +150,27 @@ static int send_frame(struct streamer *s, const struct stream_cfg *st,
     if (send_one(s->fd, &st->dest, pkt, GVSP_HDR_LEN + 36) < 0)
         return -1;
 
-    /* Payload packets. */
-    while (id <= npackets) {
-        int n = 0;
-
-        while (n < BATCH && id + n <= npackets) {
-            size_t len = size - off < chunk ? size - off : chunk;
-
-            gvsp_header(hdrs[n], s->block_id, GVSP_FORMAT_PAYLOAD, id + n);
-            iov[n][0] = (struct iovec){ hdrs[n], GVSP_HDR_LEN };
-            iov[n][1] = (struct iovec){ (void *)(data + off), len };
-            msgs[n].msg_hdr = (struct msghdr){
-                .msg_name = (void *)&st->dest, .msg_namelen = sizeof(st->dest),
-                .msg_iov = iov[n], .msg_iovlen = 2,
-            };
-            off += len;
-            n++;
-        }
-        for (int done = 0; done < n; ) {
-            int r = sendmmsg(s->fd, msgs + done, n - done, 0);
-
-            if (r < 0) {
-                if (errno == EINTR || errno == ENOBUFS || errno == EAGAIN)
-                    continue;
-                return -1;
-            }
-            done += r;
-        }
-        id += n;
+    /* Payload packets, from both cores. */
+    p = (struct payload){
+        .fd = s->fd, .dest = &st->dest, .data = data, .size = size, .chunk = chunk,
+        .npackets = npackets, .block_id = s->block_id, .next = 1,
+    };
+    if (s->has_helper) {
+        pthread_mutex_lock(&s->job_lock);
+        s->job = &p;
+        pthread_cond_broadcast(&s->job_changed);
+        pthread_mutex_unlock(&s->job_lock);
+    }
+    send_payload(&p);
+    if (s->has_helper) {                            /* the trailer comes last */
+        pthread_mutex_lock(&s->job_lock);
+        while (s->job)
+            pthread_cond_wait(&s->job_changed, &s->job_lock);
+        pthread_mutex_unlock(&s->job_lock);
+    }
+    if (p.failed) {
+        errno = p.failed;
+        return -1;
     }
 
     /* Trailer. */
@@ -214,6 +280,18 @@ static void *stream_thread(void *arg)
     return NULL;
 }
 
+static void helper_join(struct streamer *s)
+{
+    if (!s->has_helper)
+        return;
+    pthread_mutex_lock(&s->job_lock);
+    s->helper_stop = 1;
+    pthread_cond_broadcast(&s->job_changed);
+    pthread_mutex_unlock(&s->job_lock);
+    pthread_join(s->helper, NULL);
+    s->has_helper = 0;
+}
+
 int streamer_start(struct streamer *s, struct camera *cam, struct frame_source *src,
                    int verbose)
 {
@@ -236,7 +314,11 @@ int streamer_start(struct streamer *s, struct camera *cam, struct frame_source *
     if (bind(s->fd, (struct sockaddr *)&local, sizeof(local)) == 0 &&
         getsockname(s->fd, (struct sockaddr *)&local, &len) == 0)
         cam_set_stream_source_port(cam, ntohs(local.sin_port));
+    pthread_mutex_init(&s->job_lock, NULL);
+    pthread_cond_init(&s->job_changed, NULL);
+    s->has_helper = pthread_create(&s->helper, NULL, helper_thread, s) == 0;
     if (pthread_create(&s->thread, NULL, stream_thread, s) != 0) {
+        helper_join(s);
         close(s->fd);
         return -1;
     }
@@ -250,5 +332,6 @@ void streamer_stop(struct streamer *s)
     pthread_cond_broadcast(&s->cam->changed);
     pthread_mutex_unlock(&s->cam->lock);
     pthread_join(s->thread, NULL);
+    helper_join(s);
     close(s->fd);
 }

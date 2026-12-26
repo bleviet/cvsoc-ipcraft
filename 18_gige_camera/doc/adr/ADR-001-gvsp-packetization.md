@@ -84,7 +84,9 @@ uneven (625 + 292 Mbit/s), consistent with contention on the single TX queue.
    limit was one CPU core, not the wire, so cutting per-byte cost is where
    the headroom comes from. Using the second core for a parallel sender is
    *not* the plan: it reaches line rate but leaves no CPU for GVCP, 3A, PTP,
-   or OTA.
+   or OTA. (Since 2026-12-26 camd does use both cores, until option 2 exists:
+   from uncached buffers, with the capture and HDMI running, one core sends
+   only about 11 fps. At 14 fps each core keeps about 10 %.)
 4. **Option 3 (FPGA-built packets) is not needed** for the v1.0 datasheet.
    Revisit only if option 2 can't free a meaningful share of a core at
    full-res `BayerGR12p`.
