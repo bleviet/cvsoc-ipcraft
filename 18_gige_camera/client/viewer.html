@@ -443,6 +443,14 @@
           <option value="hold" data-short="Hold" title="Hold the current correction">Hold the current correction</option>
         </select>
       </div>
+      <div class="field" title="Averages each part of the picture over time, and starts again where something moves. For grain in little light.">
+        <span class="label">Noise reduction <output id="sNoise">off</output></span>
+        <select id="denoise" data-seg="Noise reduction">
+          <option value="0" data-short="Off" title="Off (every frame as it came)">Off (every frame as it came)</option>
+          <option value="4" data-short="Normal" title="Normal: about a third of the grain">Normal: about a third of the grain</option>
+          <option value="12" data-short="Strong" title="Strong: about a fifth of the grain, settles in a second or two">Strong: about a fifth of the grain</option>
+        </select>
+      </div>
       <div class="field">
         <label for="colorStrength">Color correction <output id="colorValue">100 %</output></label>
         <input id="colorStrength" type="range" min="0" max="1.5" step="0.05" value="1">
@@ -610,6 +618,161 @@ function measureWb(src, w, h) {
   wb.b += 0.25 * (clamp(g / b) - wb.b);
 }
 
+// ── Noise reduction over time, on the values as they came from the camera.
+// Every value is averaged with its own past: avg += (value - avg) / n, where
+// n counts up to `strength`. That leaves 1 / sqrt(2 * strength - 1) of the
+// noise. Where something moves it would leave a trail, so each block of 4 x 4
+// pixels compares its mean change with what noise alone would give: up to
+// 1.5 times that is noise, from 2.3 times it is motion and the block starts
+// again with the new frame, in between it is mixed.
+//
+// The noise depends on brightness, gain and format, so it is measured in every
+// frame, for 16 levels of brightness: the change that 30 % of the blocks stay
+// below. If most of the picture moves, that is motion too; the difference between
+// neighbours of one color inside a block then limits it.
+class Denoiser {
+  constructor() { this.key = ""; }
+
+  // `bytes`: per pixel. The average starts again when `key` changes. Returns the filtered frame, valid until the next call.
+  run(src, w, h, bytes, strength, key) {
+    const row = w * bytes, blockW = 4 * bytes, bw = Math.ceil(w / 4), bh = Math.ceil(h / 4);
+    if (this.key !== key || !this.avg || this.avg.length !== src.length) {
+      this.key = key;
+      this.avg = new Uint16Array(src.length);               // 7 bits after the point
+      this.count = new Uint8Array(bw * bh).fill(1);
+      this.out = new Uint8Array(src);
+      this.noise = 0;
+      for (let i = 0; i < src.length; i++) this.avg[i] = src[i] << 7;
+      return this.out;
+    }
+    const {avg, count, out} = this;
+    const spread = this.spread(strength);
+    const level = this.measure(src, row, h, blockW, bw, bh, bytes, spread);
+    for (let by = 0; by < bh; by++) {
+      const y0 = 4 * by * row, y1 = Math.min(h, 4 * by + 4) * row;
+      for (let bx = 0; bx < bw; bx++) {
+        const x0 = bx * blockW, x1 = Math.min(row, x0 + blockW), b = by * bw + bx;
+        let change = 0, sum = 0;
+        for (let y = y0; y < y1; y += row)
+          for (let i = y + x0, e = y + x1; i < e; i++) {
+            const a = avg[i], d = (src[i] << 7) - a;
+            change += d < 0 ? -d : d;
+            sum += a;
+          }
+        const size = (x1 - x0) * ((y1 - y0) / row);
+        const n = Math.min(count[b], strength);
+        const ratio = change / (size * level[sum / size >> 11] * spread[n]);
+        const motion = ratio <= 1.5 ? 0 : ratio >= 2.3 ? 1 : (ratio - 1.5) / 0.8;
+        const still = 1 / Math.min(n + 1, strength);
+        const share = still + (1 - still) * motion;         // of the new frame
+        const k = Math.round(256 * share);
+        count[b] = motion ? Math.max(1, Math.min(n + 1, Math.round(1 / share))) : Math.min(n + 1, strength);
+        for (let y = y0; y < y1; y += row)
+          for (let i = y + x0, e = y + x1; i < e; i++) {
+            const a = avg[i] + (((src[i] << 7) - avg[i]) * k + 128 >> 8);
+            avg[i] = a;
+            out[i] = a + 64 >> 7;
+          }
+      }
+    }
+    return out;
+  }
+
+  // How much larger the change is than one frame's noise, because the average
+  // of n frames has noise too. At full count the average forgets, so it is
+  // worth 2 * strength - 1 frames.
+  spread(strength) {
+    return Float64Array.from({length: strength + 1}, (_, n) =>
+      Math.sqrt(1 + 1 / (n >= strength ? 2 * strength - 1 : Math.max(1, n))));
+  }
+
+  // The mean change that noise alone gives, per level of brightness, from
+  // one block in nine.
+  measure(src, row, h, blockW, bw, bh, bytes, spread) {
+    const {avg, count} = this, BINS = 256, SCALE = 8;       // bins of 1/8 grey level
+    const time = new Uint32Array(16 * BINS), space = new Uint32Array(16 * BINS), total = new Uint32Array(16);
+    for (let by = 0; 4 * by + 4 <= h; by += 3)
+      for (let bx = 0; bx + 1 < bw; bx += 3) {
+        const at = 4 * by * row + bx * blockW;
+        let change = 0, sum = 0, beside = 0;
+        for (let y = at; y < at + 4 * row; y += row)
+          for (let i = 0; i < blockW; i++) {
+            const a = avg[y + i];
+            change += Math.abs((src[y + i] << 7) - a);
+            sum += a;
+            if (i < 2 * bytes) beside += Math.abs(src[y + i] - src[y + i + 2 * bytes]);
+          }
+        const size = 4 * blockW, l = sum / size >> 11;
+        const n = Math.min(count[by * bw + bx], spread.length - 1);
+        time[l * BINS + Math.min(BINS - 1, change / (size * 128 * spread[n]) * SCALE | 0)]++;
+        space[l * BINS + Math.min(BINS - 1, beside / (size / 2 * Math.SQRT2) * SCALE | 0)]++;
+        total[l]++;
+      }
+    const below = (bins, l) => {                             // 30 % of the blocks
+      let left = 0.3 * total[l], k = 0;
+      while (k < BINS - 1 && (left -= bins[l * BINS + k]) > 0) k++;
+      return (k + 0.5) / SCALE / 0.9;                       // of noise: 0.9 of its mean
+    };
+    const level = new Float64Array(16);
+    let sum = 0, all = 0;
+    for (let l = 0; l < 16; l++)
+      if (total[l] >= 30) {
+        level[l] = Math.max(0.4, Math.min(below(time, l), 1.5 * below(space, l)));
+        sum += level[l] * total[l]; all += total[l];
+      }
+    this.noise = all ? sum / all : 0.4;                      // mean change, in grey levels
+    for (let l = 0; l < 16; l++) if (!level[l]) level[l] = this.noise;    // too few blocks to tell
+    return level.map(v => 128 * v);
+  }
+}
+
+// Frames are fetched and filtered in a worker, while this page draws the one
+// before: at full resolution both take most of a frame's time. The worker
+// gets this function as text, so it can use nothing else of the page.
+function frameWorker() {
+  const denoiser = new Denoiser();
+  onmessage = async ({data: {url, strength, config}}) => {
+    try {
+      const r = await fetch(url);
+      if (r.status !== 200) { postMessage({status: r.status}); return; }
+      const data = new Uint8Array(await r.arrayBuffer());
+      const number = name => Number(r.headers.get(name));
+      const f = {status: 200, seq: number("X-Seq"), data, width: number("X-Width"), height: number("X-Height"),
+                 format: number("X-Pixel-Format"), clean: null, noise: 0};
+      const bytes = f.format === 0x02180014 ? 3 : 1;             // RGB8
+      f.whole = data.length === f.width * f.height * bytes;
+      if (strength && f.whole) {
+        const key = [f.width, f.height, f.format, strength, config].join();
+        // A frame with gaps would tear holes into the average: the picture stays.
+        const gaps = number("X-Complete") !== 1;
+        if (!gaps) f.clean = denoiser.run(data, f.width, f.height, bytes, strength, key).slice();
+        else if (denoiser.key === key) f.clean = denoiser.out.slice();
+        f.noise = denoiser.noise;
+      } else if (!strength) {
+        denoiser.key = "";
+      }
+      postMessage(f, f.clean ? [data.buffer, f.clean.buffer] : [data.buffer]);
+    } catch (e) {
+      postMessage({status: 0});                                  // viewer.py is not running
+    }
+  };
+}
+const worker = new Worker(URL.createObjectURL(new Blob([`"use strict";\n${Denoiser}\n(${frameWorker})();`],
+                                                       {type: "text/javascript"})));
+function nextFrame(seq) {
+  const sensor = !state || state.config.test_pattern === 0;
+  return new Promise(resolve => {
+    worker.onmessage = e => resolve(e.data);
+    worker.postMessage({url: `${location.origin}/frame?after=${seq}`, config: state ? JSON.stringify(state.config) : "",
+                        strength: sensor ? Number($("denoise").value) : 0});
+  });
+}
+function showNoise() {
+  const on = $("denoise").value !== "0";
+  $("sNoise").textContent = !on ? "off" : state && state.config.test_pattern !== 0 ? "sensor only"
+                          : last && last.noise ? `grain ±${(1.25 * last.noise).toFixed(1)}` : "";
+}
+
 // ── Demosaicing. BayerGR8: even rows G R G R, odd rows B G B G. `px` turns
 // the raw r, g, b of a pixel into the display word.
 function bilinear(src, w, h, out, px) {
@@ -684,7 +847,7 @@ function drawRgb(data, w, h) {
 
 function draw() {
   if (!last) return;
-  const {data, width: w, height: h, format} = last;
+  const {width: w, height: h, format} = last, data = last.clean || last.data;
   if (format === RGB8) { drawRgb(data, w, h); return; }
   const mode = format === BAYER_GR8 ? $("view").value : "raw";
   const curve = $("curve").checked ? CURVE : STRAIGHT;
@@ -718,32 +881,29 @@ function mean(data) {            // of a grid of about 60 000 pixels
 }
 
 async function frames() {
-  let seq = 0;
+  let seq = 0, next = nextFrame(0);
   for (;;) {
+    const f = await next;
+    if (f.status === 200) seq = f.seq;
+    else if (f.status !== 204) await sleep(f.status ? 500 : 1000);
+    next = nextFrame(seq);             // the worker is busy while this frame is drawn
+    if (f.status !== 200 || !f.whole) continue;
+    last = f;
     try {
-      const r = await fetch(`/frame?after=${seq}`);
-      if (r.status === 200) {
-        const data = new Uint8Array(await r.arrayBuffer());
-        seq = Number(r.headers.get("X-Seq"));
-        last = {data, width: Number(r.headers.get("X-Width")),
-                height: Number(r.headers.get("X-Height")),
-                format: Number(r.headers.get("X-Pixel-Format"))};
-        if (data.length === last.width * last.height * (last.format === RGB8 ? 3 : 1)) {
-          if (last.format === BAYER_GR8 && $("wb").value === "auto" &&
-              state && state.config.test_pattern === 0)
-            measureWb(data, last.width, last.height);
-          displayControls(last.format);
-          draw();
-          histogram();
-          $("sSize").textContent = $("hudSize").textContent = `${last.width} × ${last.height}`;
-          $("hudFormat").textContent = FORMAT_NAMES[last.format] || "";
-          $("sMean").textContent = mean(data).toFixed(1);
-        }
-      } else if (r.status !== 204) {
-        await sleep(500);
-      }
+      if (last.format === BAYER_GR8 && $("wb").value === "auto" &&
+          state && state.config.test_pattern === 0)
+        measureWb(last.data, last.width, last.height);
+      displayControls(last.format);
+      if ($("denoise").value === "0") last.clean = null;         // switched off since
+      showNoise();
+      draw();
+      histogram();
+      $("sSize").textContent = $("hudSize").textContent = `${last.width} × ${last.height}`;
+      $("hudFormat").textContent = FORMAT_NAMES[last.format] || "";
+      $("sMean").textContent = mean(last.data).toFixed(1);
     } catch (e) {
-      await sleep(1000);         // viewer.py is not running
+      console.error(e);
+      await sleep(1000);
     }
   }
 }
@@ -960,6 +1120,11 @@ function displayControls(format) {
   syncSegments();
 }
 $("format").onchange = () => pipelineControls($("format").value);
+$("denoise").onchange = () => {              // on: from the next frame
+  if (last && $("denoise").value === "0") last.clean = null;
+  showNoise();
+  draw();
+};
 $("view").onchange = $("curve").onchange = $("wb").onchange = draw;
 $("colorStrength").oninput = () => {
   $("colorValue").textContent = Math.round(100 * Number($("colorStrength").value)) + " %";
