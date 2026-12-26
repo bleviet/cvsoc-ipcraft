@@ -437,8 +437,8 @@ constant phase to the sampling clock, unknown until measured.
 
 ```text
 cam_pll (VCO 960 MHz) ─┬─ 24 MHz ──► XCLKIN ──► sensor PLL (VCO 192 MHz) ──► pixel clock
-                       │                                                      32 MHz (÷6), 48 (÷4);
-                       │                                                      24: PLL off
+                       │                                                      32 MHz (÷6), 48 (÷4),
+                       │                                                      96 (÷2); 24: PLL off
                        ├─ 96 MHz, phase steps of 130 ps ──► d5m_sampler (both edges: 5.2 ns)
                        └─ 96 MHz, fixed ──► d5m_capture, image pipeline
 ```
@@ -484,7 +484,7 @@ What was measured on the DE10-Nano with the D5M on its 40-pin flat cable
 
 | Pixel clock | Distance to the nearest bad point | Wrong pixels in sensor images | |
 |---|---|---|---|
-| 96 MHz | none: DOUT[11:8] have no point that reads all patterns | 38 % | not offered |
+| 96 MHz | none: DOUT[11:8] have no point that reads all patterns | 38 % | `--pixclk-mhz 96`, [without the cable only](#without-the-cable-48-and-96-mhz) |
 | 64 MHz | malformed frames at every point | | the sensor's PLL, see below |
 | 48 MHz | 0.5–1.3 ns | under 0.001 % at the calibrated point; 4.6 % one tap away | `--pixclk-mhz 48` |
 | **32 MHz** | 3.6–4.9 ns | under 0.001 % | default |
@@ -535,6 +535,74 @@ median over 9 frames, at gain 8 to 12. Under 0.001 % is the noise.)
   and the clock phase steps give the resolution anyway.
 - The calibration takes 10 to 20 s at every start of camd. It holds until
   the sensor is reset; temperature drift is not tracked.
+
+### Without the cable: 48 and 96 MHz
+
+Measured on 2026-12-26 with the D5M plugged directly onto JP1, the same FPGA design as before:
+
+| Pixel clock | Distance to the nearest bad point | `--sensor-test` | Wrong pixels in sensor images |
+|---|---|---|---|
+| 32 MHz | 12.5 ns | PASS | not measured |
+| 48 MHz | 7.3 ns | PASS | 1 pixel in 9 frames |
+| 96 MHz | 0.5 ns | PASS | 0.00045 %, 19 to 27 pixels per frame |
+
+("Wrong pixels" as in the table above. The auto exposure chose the gain, 12.2 at 96 MHz.)
+
+The bad points now take about 6 ns of a pixel period instead of 15 to 20 ns, so the cable was the
+limit. The FPGA needed no change: `d5m_sampler` also works with one cycle per pixel (`CYCLES` = 1),
+and `test_sensor_pixel_of_one_sample_cycle` covers it.
+
+```bash
+make sensor-test BOARD=de10nano PIXCLK_MHZ=96     # the margin of this board and camera
+make run-camd    BOARD=de10nano PIXCLK_MHZ=96
+```
+
+Received by the viewer on Windows, 5 to 6 s per mode, USB 3 network adapter, direct cable, no frame lost:
+
+| Pixel clock | Packet size | `BayerGR8` full | `BayerGR8` binning 2 | `RGB8` full | `RGB8` binning 2 |
+|---|---|---|---|---|---|
+| 32 MHz | 1500 | 4.8 fps | 11.3 fps | 2.2 fps | 8.5 fps |
+| 32 MHz | 3796 | | | 2.8 fps | 11.4 fps |
+| 48 MHz | 3796 | 7.0 fps | 16.9 fps | | 11.5 fps |
+| 96 MHz | 3796 | 8.8 fps | 34.2 fps | | 11.2 fps |
+
+At 96 MHz the sensor reads 14.05 fps at full resolution and 34.3 fps with binning 2. About 44 MB/s
+arrived, so full resolution and `RGB8` were limited by the way to the PC, see
+[the next section](#full-sensor-speed-what-limits-the-stream). The packet size needs an MTU
+of 3796 on the board (`ip link set eth0 mtu 3796`), at least that on the PC, and
+`VIEWER_ARGS="--packet-size 3796"`.
+
+32 MHz stays the default. At 96 MHz 0.5 ns is one step of the calibration, it was one start on one
+board, and nothing follows a drift with the temperature: a long run is still to be done.
+
+### Full sensor speed: what limits the stream
+
+Full resolution at 14.05 fps is 71 MB/s of `BayerGR8`. Two things were in the way (2026-12-26, packet size 3796):
+
+| | Data rate | Full resolution | How it shows |
+|---|---|---|---|
+| USB network adapter (AX88179) connected with USB 2.0 | 45 MB/s | 8.8 fps | both cores 60 % idle, 7,800 pause frames per second |
+| camd with one sending thread | 62 MB/s | about 11 fps sent | one core at 100 %, the other idle |
+| camd with two sending threads | 72 MB/s | **14.0 fps sent** | both cores about 90 % busy |
+
+The rows for camd are what the board sends, from the counters of `eth0` over 6 s with flow control off
+(`eth_pause eth0 off`), so that the adapter could not slow it down. What the viewer on Windows then received, with
+flow control on again and two sending threads:
+
+| Port of the PC | Packet size | `BayerGR8` full resolution | Load of the board |
+|---|---|---|---|
+| AX88179 at USB 2.0 | 3796 | 8.7 fps | both cores 60 % idle with one thread |
+| Intel I211 | 1500 | 13.5 fps, 1 incomplete frame in 6 s | both cores 100 % |
+| Intel I211 | 3796 | **14.03 fps** of 14.05, 2 of 359 frames incomplete | both cores about 90 % |
+
+`RGB8` with binning 2 arrived at 12.7 fps on the Intel port (48 MB/s), less than the link carries: not examined.
+
+- **The kernel's copy from the uncached frame buffer is the cost.** `gvsp.c` now has a helper thread: both take
+  batches of 32 packets of a frame in turn. Batches can arrive out of order, so a receiver must go by the
+  packet ID. Cached buffers (ADR-001, M5) are still the way to more reserve.
+- **USB 2.0 is easy to miss:** Windows shows 1 Gbit/s for the network link in both cases. If the rate stays near
+  45 MB/s in every mode, use a USB 3 port and cable, or a network port of the PC itself.
+- **`RGB8` at full resolution** would need 212 MB/s, more than Gigabit Ethernet has. Use `BayerGR8`, or binning.
 
 ### Image pipeline in the FPGA
 
@@ -639,7 +707,7 @@ than the sensor reads. Frames are skipped whole, none are torn:
 | Binning 4 | 648 × 484 | 18.0 / 18.1 fps | 27.2 / 27.2 fps |
 | Binning 4, `BinningSkipRows` | 648 × 484 | 43.2 / 43.4 fps | 45.9 / 60.0 fps |
 
-48 MHz (`camd --pixclk-mhz 48`) is the fastest pixel clock this cable
+48 MHz (`camd --pixclk-mhz 48`) is the fastest pixel clock the flat cable
 allows, with 0.5 ns of margin (see
 [Sampling the pixel bus](#sampling-the-pixel-bus)): in this measurement
 the first calibration found no sampling point and the second did. 32 MHz
@@ -888,6 +956,24 @@ With the board cabled to a Windows PC:
    opens the page. `--host <ip>` skips the search. On Linux it is
    `python3 client/viewer.py`.
 
+**Noise reduction** (Display tab: Off, Normal, Strong) averages every value with its own past, before the
+demosaicing. Each block of 4 x 4 pixels compares its change with the noise that the page measures in the
+same frame, per level of brightness, and starts again where something moves. Simulated: 0.38 (Normal) and
+0.22 (Strong) of the noise stays, and a moving object leaves no trail. While the whole camera moves there is little gain.
+Histogram, mean and the value under the pointer stay those of the received frame; a saved PNG is filtered.
+It runs in a worker: at full resolution Chrome drew 10.1 frames per second with it and 11.7 without
+(the received 14 fps are not all drawn, the demosaicing takes 85 ms).
+
+Where the grain comes from (2026-12-26, a room by daylight, `BayerGR8`, values around 78 of 255): at 14 fps the
+exposure ends at 71 ms, and the auto exposure needed a gain of 6.5.
+
+| | Signal to noise |
+|---|---|
+| Full resolution, 14 fps | 20 |
+| Full resolution, 4 fps (250 ms, gain 1.7) | 35 |
+| Binning 2, 14 fps | 39 |
+| Full resolution, 14 fps, mean of 4 frames | 39 |
+
 The page sets the source (sensor or test pattern), binning, region, frame
 rate and pixel format. With `RGB8` it shows the FPGA pipeline's image as it
 comes, and offers the pipeline's settings (digital binning, color
@@ -948,8 +1034,9 @@ problems (`CaptureOverflows`, `CaptureBadFrames`).
   still soft; fine-tune with `camd --focus`.
 - **Faster pixel clock:** limited by the flat cable, not by the FPGA or the
   sensor (see [Sampling the pixel bus](#sampling-the-pixel-bus)). 48 MHz
-  works with about 1 ns to spare (`--pixclk-mhz 48`); more needs a shorter
-  or better cable, or series resistors at the sensor.
+  works with about 1 ns to spare (`--pixclk-mhz 48`). Without the cable
+  [96 MHz works](#without-the-cable-48-and-96-mhz) with 0.5 ns; open is a
+  soak test over temperature.
 - **Calibration time and drift:** 10 to 20 s at every start; no tracking
   while streaming.
 - **Color matrix:** not calibrated for this sensor and lens.
