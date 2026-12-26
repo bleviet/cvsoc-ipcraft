@@ -15,6 +15,7 @@ make -C ip generate CORE=<core> [POLICY=adopt|overwrite]
 make compare PHASE=15 [DIFF=1]             # a phase here and in ../cvsoc
 make -C 11_ethernet_hps_led debug-server   # a Linux program on the board for GDB (F5 in VS Code)
 make intellisense                          # .intellisense/ for VS Code: how each C file is compiled
+make -C 18_gige_camera firmware            # signed update; common/software/firmware_update/
 make -C workbench test site                # steps and pages of the browser interface
 ```
 
@@ -49,6 +50,11 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
   `make buildroot` does.
 - Nios II programs must be linked with `-msys-crt0` and `-msys-lib` (`nios2.mk`). Otherwise gcc takes its own
   start code: the program runs, but initial values are missing and interrupts stay off.
+- Before the FPGA is loaded, every core must have stopped using the memory, and the bridges must be closed in both
+  directions. Otherwise the ARM bus can stop, also for JTAG, and only a power cycle helps. In phase 18
+  `camd --stop-fpga` does the first (`hdmi_preview` reads on without `SHOW`). `fpga_load` closes the bridges, but the one on older SD cards does not: phase 18
+  brings its own (`make -C 18_gige_camera loader`).
+- `.keys/update.pem` signs updates (`common/make/firmware_update.mk`). Never commit or delete it: boards accept no other key.
 - With a direct cable the board has a new random IPv6 address at every start, which WSL2 cannot reach. SSH only
   through `common/scripts/board-ssh.sh` (`BOARD=auto`).
 - JTAG only through the `make` targets: two `jtagd` of different Quartus versions fight for the USB-Blaster.

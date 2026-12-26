@@ -228,6 +228,22 @@ async def test_window_larger_than_frame_is_black_outside(dut):
 
 
 @cocotb.test()
+async def test_window_above_the_frame_reads_nothing(dut):
+    """How software stops the core (camd, stop_cores): without SHOW alone it goes on reading."""
+    mem, csr, _ = await setup(dut, 128, 20)
+    await csr.write(CTRL, 0)
+    await capture_frame(dut)
+    mem.bursts.clear()
+    await capture_frame(dut)
+    assert mem.bursts
+    await csr.write(SRC_Y, -V_ACTIVE)
+    await capture_frame(dut)
+    mem.bursts.clear()
+    await capture_frame(dut)
+    assert not mem.bursts
+
+
+@cocotb.test()
 async def test_grey_bars_and_blank(dut):
     w, h = 64, 8
     _, csr, data = await setup(dut, w, h)

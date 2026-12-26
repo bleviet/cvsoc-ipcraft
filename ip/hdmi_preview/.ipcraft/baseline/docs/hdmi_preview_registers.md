@@ -41,7 +41,7 @@ What the screen shows
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
-| `[0:0]` | `SHOW` | `read-write` | `0x0` | 1 shows the frame, 0 a black screen |
+| `[0:0]` | `SHOW` | `read-write` | `0x0` | 1 shows the frame, 0 a black screen. The core reads the frame in both cases; set SRC_Y above the frame to stop that |
 | `[1:1]` | `GREY` | `read-write` | `0x0` | Raw sensor values without colour |
 | `[2:2]` | `BARS` | `read-write` | `0x0` | Colour bars instead of the frame |
 | `[3:3]` | `MAP` | `read-write` | `0x0` | Send the frame through the LUT (not RGB8 frames) |

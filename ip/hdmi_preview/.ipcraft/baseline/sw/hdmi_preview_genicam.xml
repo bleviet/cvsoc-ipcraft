@@ -64,7 +64,7 @@
     <Cachable>NoCache</Cachable>
     <Endianess>BigEndian</Endianess>
     <StructEntry Name="HdmiPreview_CTRL_SHOW">
-      <ToolTip>1 shows the frame, 0 a black screen</ToolTip>
+      <ToolTip>1 shows the frame, 0 a black screen. The core reads the frame in both cases; set SRC_Y above the frame to stop that</ToolTip>
       <DisplayName>CTRL.SHOW</DisplayName>
       <Visibility>Guru</Visibility>
       <LSB>31</LSB>

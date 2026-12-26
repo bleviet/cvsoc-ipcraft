@@ -89,15 +89,20 @@ static int wait_state(void __iomem *base, u32 want_mask, int timeout_ms)
     return -ETIMEDOUT;
 }
 
+/*
+ * Also the bridge from the FPGA to the memory. Cores may still use it, and the pins of the
+ * bridge are not defined while the FPGA has no design. A transfer that starts there and
+ * never ends stops the bus of the HPS until the board is power-cycled.
+ */
 static void fpga_bridges_disable(void)
 {
     void __iomem *rstmgr = ioremap(RSTMGR_BRGMODRST, 4);
     if (rstmgr) {
         u32 rst = readl(rstmgr);
-        writel(rst | BRGMODRST_LWH2F | BRGMODRST_H2F, rstmgr);
+        writel(rst | BRGMODRST_LWH2F | BRGMODRST_H2F | BRGMODRST_F2H, rstmgr);
         udelay(100);
         iounmap(rstmgr);
-        pr_info("fpga_load: LW H2F and H2F bridges gated in reset\n");
+        pr_info("fpga_load: bridges between HPS and FPGA in reset\n");
     }
 }
 
@@ -251,7 +256,7 @@ static int __init fpga_load_init(void)
     mgr_wr(base, FPGAMGR_CTRL, ctrl);
     pr_info("fpga_load: FPGA programmed successfully!\n");
 
-    /* Step 11: Enable LW H2F bridge (cycle reset + set L3 remap) */
+    /* Step 11: Enable the bridges (cycle reset + set L3 remap) */
     {
         void __iomem *rstmgr = ioremap(RSTMGR_BRGMODRST, 4);
         void __iomem *l3remap = ioremap(L3_REMAP, 4);
@@ -261,11 +266,11 @@ static int __init fpga_load_init(void)
             writel(rst | BRGMODRST_LWH2F | BRGMODRST_H2F, rstmgr);
             udelay(100);
             /* Deassert bridge resets */
-            writel(rst & ~(BRGMODRST_LWH2F | BRGMODRST_H2F), rstmgr);
+            writel(rst & ~(BRGMODRST_LWH2F | BRGMODRST_H2F | BRGMODRST_F2H), rstmgr);
             udelay(100);
             /* Enable LW H2F in L3 remap */
             writel(readl(l3remap) | L3_REMAP_LWH2F | L3_REMAP_H2F, l3remap);
-            pr_info("fpga_load: LW H2F bridge enabled\n");
+            pr_info("fpga_load: bridges enabled\n");
         }
         if (rstmgr) iounmap(rstmgr);
         if (l3remap) iounmap(l3remap);

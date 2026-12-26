@@ -18,7 +18,7 @@
           access: read-write
           description: What the screen shows
           fields:
-            - { name: SHOW, bits: "[0:0]", access: read-write, resetValue: 0, description: "1 shows the frame, 0 a black screen" }
+            - { name: SHOW, bits: "[0:0]", access: read-write, resetValue: 0, description: "1 shows the frame, 0 a black screen. The core reads the frame in both cases; set SRC_Y above the frame to stop that" }
             - { name: GREY, bits: "[1:1]", access: read-write, resetValue: 0, description: Raw sensor values without colour }
             - { name: BARS, bits: "[2:2]", access: read-write, resetValue: 0, description: Colour bars instead of the frame }
             - { name: MAP, bits: "[3:3]", access: read-write, resetValue: 0, description: Send the frame through the LUT (not RGB8 frames) }
