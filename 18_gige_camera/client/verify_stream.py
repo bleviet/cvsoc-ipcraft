@@ -66,11 +66,17 @@ def main():
     cam = gev.Gvcp(args.host)
     info = cam.discover()
     print(f"{info['model']} serial {info['serial']} ({info['device_version']}) at {info['ip']}")
-    sensor_w = cam.read_reg(gev.REG["WIDTH_MAX"])
-    sensor_h = cam.read_reg(gev.REG["HEIGHT_MAX"])
+    # The camera keeps its settings for the next client: leave it as it was. In an order in
+    # which every value is allowed.
+    names = ("TEST_PATTERN", "PIXEL_FORMAT", "BINNING", "DIGITAL_BINNING", "WIDTH", "HEIGHT",
+             "OFFSET_X", "OFFSET_Y", "FRAME_RATE")
+    before = dict(zip(names, cam.read_regs(*(gev.REG[n] for n in names))))
 
     cam.take_control()
     try:
+        cam.write_reg(gev.REG["PIXEL_FORMAT"], gev.BAYER_GR8)      # digital binning off
+        cam.write_reg(gev.REG["BINNING"], 1)
+        sensor_w, sensor_h = cam.read_regs(gev.REG["SENSOR_WIDTH"], gev.REG["SENSOR_HEIGHT"])
         results = [
             grab_and_check(cam, local_ip, args, tpg_model.GREY_HRAMP_MOVING, gev.BAYER_GR8,
                            sensor_w, sensor_h, 0, 0),
@@ -82,10 +88,8 @@ def main():
     finally:
         cam.write_reg(gev.REG["OFFSET_X"], 0)
         cam.write_reg(gev.REG["OFFSET_Y"], 0)
-        cam.write_reg(gev.REG["WIDTH"], sensor_w)
-        cam.write_reg(gev.REG["HEIGHT"], sensor_h)
-        cam.write_reg(gev.REG["TEST_PATTERN"], tpg_model.GREY_HRAMP_MOVING)
-        cam.write_reg(gev.REG["PIXEL_FORMAT"], gev.BAYER_GR8)
+        for name, value in before.items():
+            cam.write_reg(gev.REG[name], value)
         cam.release()
     print("PASS" if all(results) else "FAIL")
     return 0 if all(results) else 1
