@@ -122,9 +122,7 @@ int main(int argc, char **argv)
     struct frame_source *src;
     uint32_t fb_base = 0x3C000000u, fb_size = 0x4000000u;
     struct sensor_opts sensor = {
-        .exposure_us = 20000, .gain = 2.0,
-        .auto_exposure = 1, .ae_target = AE_TARGET_DEFAULT,
-        .auto_wb = 1, .wb_red = 1.0, .wb_blue = 1.0,
+        .controls = SENSOR_CONTROLS_DEFAULT,
         .dout_slew = -1,
     };
     char *regs[64];
@@ -138,26 +136,26 @@ int main(int argc, char **argv)
         case 'F': fpga = 1; break;
         case 'b': fb_base = (uint32_t)strtoul(optarg, NULL, 0); break;
         case 'z': fb_size = (uint32_t)strtoul(optarg, NULL, 0); break;
-        case 'e': sensor.exposure_us = atof(optarg); sensor.auto_exposure = 0; break;
-        case 'g': sensor.gain = atof(optarg); sensor.auto_exposure = 0; break;
-        case 'A': sensor.ae_target = atof(optarg); break;
-        case 'f': sensor.focus = 1; break;
-        case 'L': sensor.hdmi_linear = 1; break;
-        case 'M': sensor.hdmi_mirror = 1; break;
+        case 'e': sensor.controls.exposure_us = atof(optarg); sensor.controls.auto_exposure = 0; break;
+        case 'g': sensor.controls.gain = atof(optarg); sensor.controls.auto_exposure = 0; break;
+        case 'A': sensor.controls.ae_target = atof(optarg); break;
+        case 'f': sensor.controls.focus = 1; break;
+        case 'L': sensor.controls.hdmi_linear = 1; break;
+        case 'M': sensor.controls.hdmi_mirror = 1; break;
         case 'w':
-            if (sscanf(optarg, "%lf,%lf", &sensor.wb_red, &sensor.wb_blue) != 2) {
+            if (sscanf(optarg, "%lf,%lf", &sensor.controls.wb_red, &sensor.controls.wb_blue) != 2) {
                 usage(argv[0]);
                 return 2;
             }
-            sensor.auto_wb = 0;
+            sensor.controls.auto_wb = 0;
             break;
         case 'D':
             if (!strcmp(optarg, "grey"))
-                sensor.hdmi_mode = 2;
+                sensor.controls.hdmi_mode = HDMI_MODE_GREY;
             else if (!strcmp(optarg, "bars"))
-                sensor.hdmi_mode = 4;
+                sensor.controls.hdmi_mode = HDMI_MODE_BARS;
             else if (!strcmp(optarg, "color"))
-                sensor.hdmi_mode = 0;
+                sensor.controls.hdmi_mode = HDMI_MODE_COLOR;
             else {
                 usage(argv[0]);
                 return 2;

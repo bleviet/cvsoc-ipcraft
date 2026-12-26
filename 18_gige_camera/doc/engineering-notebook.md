@@ -832,18 +832,20 @@ target, 110 by default:
   the unsaturated cells and the fraction that is saturated. (Until
   2026-12-19 camd read 4096 cells of the frame in DDR.)
 - **Control:** the sensor is linear above its black level (10), so one step
-  scales exposure × gain by (target − 10) / (mean − 10), at most 8× per step,
+  scales exposure × gain by (target − 10) / (mean − 10), at most 64× up and 16× down,
   with a ±8 % dead band. Exposure goes up first, to the frame time
   (213 ms at full resolution); gain (noise) only after that, up to 63
   (analog to 15.75, then digital). A
-  frame with over 25 % clipped cells steps down at least 2×; a few clipped
+  frame with over 25 % clipped cells steps down at least 2×, and more the more of it clips; a few clipped
   highlights, such as a lamp or a window, are normal at the right exposure.
 - **Sensor:** only shutter width and gain change, synchronized to a frame
-  start and without a restart, so no frame is torn or dropped. The next 3
-  frames are skipped before measuring again.
+  start and without a restart, so no frame is torn or dropped. The next
+  frames are skipped before measuring again: 2 after a new gain, 3 after a new
+  exposure time (see below).
 - It runs while streaming and in the HDMI preview, on sensor frames only.
   `--exposure-us` or `--gain` switch to fixed values; `--ae-target N`
-  makes the image brighter or darker.
+  makes the image brighter or darker. These are start values: a client can change
+  them (see [Sensor settings from a client](#sensor-settings-from-a-client)).
 
 camd logs the way there and where it settles. In the lab, from a mean of 15:
 
@@ -856,6 +858,45 @@ The settled values are a good start for fixed settings
 (`--exposure-us 272000 --gain 3.1`). `software/camd/test_ae.c` (`make test`)
 closes the loop with a model of the sensor: the lab scene, the lab with a
 lamp in view, daylight 1000× brighter, and darkness.
+
+#### Where the time goes
+
+One step of the control, measured at full resolution and 14 fps (71 ms per frame):
+
+| Part | Time |
+|---|---|
+| Sum every pixel, in the FPGA | none: it runs along with the frame |
+| Read the sums and compute the new values (camd) | 0.01 ms |
+| Write them to the sensor, 8 registers over I2C | 5 ms |
+| Until a frame has the new gain / the new exposure time | 142 / 213 ms |
+
+So the sensor decides, not the processor: the same control in the FPGA would save the 0.01 ms. What helps is to need fewer steps.
+Until 2026-12-26 a step was at most 8× and always waited 3 frames. Time until the received image had its brightness:
+
+| | 8× steps, 3 frames | 64× steps, 2 or 3 frames |
+|---|---|---|
+| From 2 ms at gain 1, a dim room (about 140× too dark) | 925 ms | 500 ms |
+| From gain 40 (almost half of the image clipped) | 690 ms | 290 ms |
+
+One more frame per step (71 ms) could be saved in the FPGA: with the sums ready some rows before the end of the frame, the
+values would reach the sensor before the next frame starts. The pause between two frames is only about 0.3 ms.
+
+### Sensor settings from a client
+
+Exposure, gain, white balance, the HDMI output and the focus aid are GenICam features (`ExposureAuto`, `ExposureTime`,
+`Gain`, `BalanceWhiteAuto`, …; registers `0x10068` to `0x1009C` in `camera.h`). Unlike the size and the format of the image
+they can be written while images are sent:
+
+- **No restart:** the thread that sends the images takes over new values before the next frame. It is the only one that
+  writes to the sensor, so a client and the automatics never disturb each other on I2C.
+- **Automatic and manual:** while an automatic is on, its values can be read but not written. When it is switched off, its last
+  values stay, so the image does not jump.
+- **Limits:** the exposure time is at most the frame time (`ExposureTime` has it as its maximum). At a higher
+  frame rate the sensor shortens a fixed exposure by itself.
+- **Only at start:** pixel clock and slew rate, because camd then looks for the sampling point again (`PIXCLK_MHZ`, `--dout-slew`).
+
+`BayerGR8` at full size and 14 fps with noise reduction, exposure and gain changed ten times a second for 24 s:
+no frame lost, and the slowest change took 43 ms from the viewer's page to the answer.
 
 ### Focusing the lens
 
@@ -877,6 +918,8 @@ ssh de10nano 'killall camd; sleep 0.5; nohup /tmp/camd --fpga --focus --hdmi gre
     >/tmp/camd.log 2>&1 &'
 ssh de10nano tail -f /tmp/camd.log   # camd: focus   2.41  (best   2.63)
 ```
+
+The viewer shows the same value: Sensor tab, focus aid (not for `RGB8`).
 
 ### Orientation and white balance
 
@@ -1074,13 +1117,17 @@ correction, sRGB gamma). With `BayerGR8` it demosaics in the page (bilinear,
 or one pixel per 2x2 cell), or shows the raw values in grey. It applies the same display curve as
 the HDMI preview, saves the view as a PNG, and shows the raw value under the
 pointer. The page follows the bahonavi design system (dark first, a light theme
-on the sun button) and never scrolls: the settings are three tabs
-(Capture, Region, Display; `#region` in the address opens one), and the
+on the sun button) and scrolls only in a very low window: the settings are four tabs
+(Capture, Region, Sensor, Display; `#region` in the address opens one), and the
 stream's figures are one line under the image. Camera settings go to
 the camera as they change (a choice at once, a number when it is entered;
 quick changes in a row make one restart of the stream), and the line
 under the tabs says what happened;
-the display settings act at once and stay in the browser. The region is
+the settings of the Sensor tab act at once and without a restart, and
+the display settings stay in the browser. The commands behind the settings
+are hidden at first: the button `>_` opens a strip under the image with the
+register writes that the viewer sent, and the command lines that do the
+same without it. The region is
 drawn to scale inside the full field of view and can be dragged. Over the
 image: status, frame rate, size and format, and buttons for fit or 1:1,
 histogram, mirror and full screen. The histogram is drawn in the line
@@ -1088,7 +1135,7 @@ under the image, so the picture stays centred with nothing over it; it is
 of the frame as the camera sent it (red, green and blue; the color filters for
 `BayerGR8`), with the share of clipped pixels: it shows the exposure, not
 the page's own brightness or color settings. Keys: Space starts or stops,
-F fits, M mirrors, H shows the histogram, S saves, C hides the controls. Fault counters turn red for 30 s after
+F fits, M mirrors, H shows the histogram, T the commands, S saves, C hides the controls. Fault counters turn red for 30 s after
 they grow. The fonts come from Google Fonts; offline the page falls back
 to the system's.
 

@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ae.h"
 #include "gev.h"
 
 /* ── Device-specific registers (described by genicam/cvsoc_camera.xml) ────── */
@@ -45,8 +46,32 @@
 /* Noise reduction over time in the FPGA, for all formats from the sensor: the mean of
  * so many frames where nothing moves; 0: off, up to NOISE_REDUCTION_MAX */
 #define REG_NOISE_REDUCTION     0x00010064
-#define REG_LAST                REG_NOISE_REDUCTION
 #define NOISE_REDUCTION_MAX     15
+/* Sensor and monitor (struct sensor_controls). They can be written while images are sent.
+ * The values that an automatic is setting are read-only. */
+#define REG_EXPOSURE_AUTO       0x00010068  /* 1: camd sets the exposure time and the gain */
+#define REG_EXPOSURE_TIME       0x0001006C  /* float, us */
+#define REG_EXPOSURE_TIME_MAX   0x00010070  /* RO float: the frame time */
+#define REG_GAIN                0x00010074  /* float, factor */
+#define REG_EXPOSURE_AUTO_TARGET 0x00010078 /* mean pixel value it aims at */
+#define REG_BALANCE_WHITE_AUTO  0x0001007C  /* 1: camd sets the red and the blue ratio */
+#define REG_BALANCE_RATIO_RED   0x00010080  /* float: red gain / green gain */
+#define REG_BALANCE_RATIO_BLUE  0x00010084
+#define REG_HDMI_MODE           0x00010088  /* enum hdmi_mode */
+#define REG_HDMI_LINEAR         0x0001008C  /* 1: no display curve */
+#define REG_HDMI_MIRROR         0x00010090  /* 1: left and right exchanged */
+#define REG_FOCUS_AID           0x00010094  /* 1: measure the sharpness once a second */
+#define REG_FOCUS_MEASURE       0x00010098  /* RO float, 0: none (RGB8, exposure moving) */
+#define REG_SENSOR_PIXEL_CLOCK  0x0001009C  /* RO float, Hz; 0: no sensor */
+#define REG_LAST                REG_SENSOR_PIXEL_CLOCK
+
+#define EXPOSURE_TIME_MIN  50.0             /* us */
+#define GAIN_MIN           1.0
+#define GAIN_MAX           63.0             /* analog 15.75 x digital 4 */
+#define BALANCE_RATIO_MIN  0.25
+#define BALANCE_RATIO_MAX  4.0
+#define EXPOSURE_TARGET_MIN 20              /* above the black level */
+#define EXPOSURE_TARGET_MAX 230             /* below saturation */
 
 #define XML_ADDR                0x00100000
 
@@ -64,6 +89,34 @@ enum test_pattern {
     TEST_PATTERN_OFF = 0,               /* sensor image (camd --fpga with a D5M) */
     TEST_PATTERN_GREY_HRAMP_MOVING = 1,
     TEST_PATTERN_COLOR_BAR = 2,
+};
+
+enum hdmi_mode { HDMI_MODE_COLOR = 0, HDMI_MODE_GREY = 1, HDMI_MODE_BARS = 2 };
+
+/* Settings of the sensor and the monitor that take effect without a restart of the
+ * stream. While an automatic is on, it sets the values that belong to it. */
+struct sensor_controls {
+    int      auto_exposure;             /* sets exposure_us and gain */
+    double   exposure_us;
+    double   gain;
+    double   ae_target;                 /* desired 8-bit frame mean */
+    int      auto_wb;                   /* sets wb_red and wb_blue */
+    double   wb_red, wb_blue;           /* red, blue gain / green gain */
+    unsigned hdmi_mode;                 /* enum hdmi_mode */
+    int      hdmi_linear;               /* no display curve (raw linear values) */
+    int      hdmi_mirror;               /* left and right exchanged on the monitor */
+    int      focus;                     /* focus measure once a second */
+};
+
+#define SENSOR_CONTROLS_DEFAULT { \
+    .auto_exposure = 1, .exposure_us = 20000, .gain = 2.0, .ae_target = AE_TARGET_DEFAULT, \
+    .auto_wb = 1, .wb_red = 1.0, .wb_blue = 1.0 }
+
+/* What the source knows about its sensor. */
+struct sensor_info {
+    double exposure_max_us;             /* at the current frame rate */
+    double pixclk_hz;                   /* 0: no sensor */
+    double focus;                       /* latest focus measure, 0: none */
 };
 
 struct image_cfg {
@@ -123,7 +176,8 @@ struct camera {
     size_t   xml_len;
     uint64_t ts_epoch_ns;              /* timestamp counter reset point */
 
-    struct frame_source *src;          /* frame-rate limit and capture counters */
+    struct frame_source *src;          /* frame-rate limit, capture counters, controls */
+    struct sensor_controls controls;   /* only if the source has none of its own */
 };
 
 void     cam_init(struct camera *c, const struct cam_identity *id);
@@ -131,7 +185,8 @@ void     cam_set_network(struct camera *c, const uint8_t mac[6],
                          struct in_addr ip, struct in_addr mask);
 /* The UDP port the stream is sent from (SCSP), for firewall traversal. */
 void     cam_set_stream_source_port(struct camera *c, uint16_t port);
-/* Attach the frame source; with a sensor, TestPattern starts at Off. */
+/* Attach the frame source; with a sensor, TestPattern starts at Off and the frame rate
+ * at its maximum. */
 void     cam_attach_source(struct camera *c, struct frame_source *src);
 uint64_t cam_timestamp(const struct camera *c);   /* ns since reset */
 

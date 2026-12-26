@@ -4,8 +4,8 @@
  *
  * The controller aims the frame mean (above the sensor's black level) at a
  * target. The sensor is linear, so brightness above black is proportional to
- * exposure x gain: one step scales that product by the ratio target / mean,
- * bounded so a saturated or black frame converges in a few steps. Exposure is
+ * exposure x gain: one step scales that product by the ratio target / mean.
+ * Only from a nearly black or a saturated frame it takes more steps. Exposure is
  * raised first, up to the frame time; gain (noise) only after that.
  *
  * Auto white balance uses the same statistics: it sets the red and blue

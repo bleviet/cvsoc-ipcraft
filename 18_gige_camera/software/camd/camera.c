@@ -110,6 +110,7 @@ void cam_init(struct camera *c, const struct cam_identity *id)
         .binning = 1,
         .digital_binning = 1, .color_correction = 1, .srgb = 1,
     };
+    c->controls = (struct sensor_controls)SENSOR_CONTROLS_DEFAULT;
 
     bs_set(c, BS_VERSION, 0x00010002);            /* GigE Vision 1.2 */
     bs_set(c, BS_DEVICE_MODE, DEVICE_MODE_BIG_ENDIAN | DEVICE_MODE_UTF8);
@@ -154,20 +155,35 @@ void cam_set_stream_source_port(struct camera *c, uint16_t port)
     pthread_mutex_unlock(&c->lock);
 }
 
-void cam_attach_source(struct camera *c, struct frame_source *src)
-{
-    pthread_mutex_lock(&c->lock);
-    c->src = src;
-    if (src->has_sensor)
-        c->img.test_pattern = TEST_PATTERN_OFF;
-    pthread_mutex_unlock(&c->lock);
-}
-
 static float frame_rate_max(const struct camera *c, const struct image_cfg *img)
 {
     if (c->src && c->src->max_frame_rate)
         return c->src->max_frame_rate(c->src, img);
     return FRAME_RATE_MAX;
+}
+
+void cam_attach_source(struct camera *c, struct frame_source *src)
+{
+    pthread_mutex_lock(&c->lock);
+    c->src = src;
+    if (src->has_sensor) {
+        c->img.test_pattern = TEST_PATTERN_OFF;
+        c->img.frame_rate = frame_rate_max(c, &c->img);
+    }
+    pthread_mutex_unlock(&c->lock);
+}
+
+static void get_controls(const struct camera *c, struct sensor_controls *ctl,
+                         struct sensor_info *info)
+{
+    *info = (struct sensor_info){ .exposure_max_us = 1e6 / c->img.frame_rate };
+    if (c->src && c->src->get_controls)
+        c->src->get_controls(c->src, &c->img, ctl, info);
+    else
+        *ctl = c->controls;
+    /* The sensor cuts a fixed exposure at the frame time. */
+    if (ctl->exposure_us > info->exposure_max_us)
+        ctl->exposure_us = info->exposure_max_us;
 }
 
 /* After an ROI or source change: keep AcquisitionFrameRate within its Max. */
@@ -190,6 +206,32 @@ static void release_control(struct camera *c)
 }
 
 /* ── Reads ────────────────────────────────────────────────────────────────── */
+
+static uint16_t read_control(const struct camera *c, uint32_t addr, uint32_t *v)
+{
+    struct sensor_controls ctl;
+    struct sensor_info info;
+
+    get_controls(c, &ctl, &info);
+    switch (addr) {
+    case REG_EXPOSURE_AUTO:        *v = (uint32_t)ctl.auto_exposure; break;
+    case REG_EXPOSURE_TIME:        *v = float_bits((float)ctl.exposure_us); break;
+    case REG_EXPOSURE_TIME_MAX:    *v = float_bits((float)info.exposure_max_us); break;
+    case REG_GAIN:                 *v = float_bits((float)ctl.gain); break;
+    case REG_EXPOSURE_AUTO_TARGET: *v = (uint32_t)ctl.ae_target; break;
+    case REG_BALANCE_WHITE_AUTO:   *v = (uint32_t)ctl.auto_wb; break;
+    case REG_BALANCE_RATIO_RED:    *v = float_bits((float)ctl.wb_red); break;
+    case REG_BALANCE_RATIO_BLUE:   *v = float_bits((float)ctl.wb_blue); break;
+    case REG_HDMI_MODE:            *v = ctl.hdmi_mode; break;
+    case REG_HDMI_LINEAR:          *v = (uint32_t)ctl.hdmi_linear; break;
+    case REG_HDMI_MIRROR:          *v = (uint32_t)ctl.hdmi_mirror; break;
+    case REG_FOCUS_AID:            *v = (uint32_t)ctl.focus; break;
+    case REG_FOCUS_MEASURE:        *v = float_bits((float)info.focus); break;
+    case REG_SENSOR_PIXEL_CLOCK:   *v = float_bits((float)info.pixclk_hz); break;
+    default:                       return GEV_STATUS_INVALID_ADDRESS;
+    }
+    return GEV_STATUS_SUCCESS;
+}
 
 static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
 {
@@ -240,7 +282,7 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
             c->src->counters(c->src, &overflows, &bad);
         *v = addr == REG_CAPTURE_OVERFLOWS ? overflows : bad;
         break;
-    default:                   return GEV_STATUS_INVALID_ADDRESS;
+    default:                   return read_control(c, addr, v);
     }
     return GEV_STATUS_SUCCESS;
 }
@@ -360,6 +402,75 @@ static uint16_t write_image_reg(struct camera *c, uint32_t addr, uint32_t v)
     return GEV_STATUS_SUCCESS;
 }
 
+/* Store a float register's value if it is in min..max. */
+static uint16_t set_float(double *to, uint32_t bits, double min, double max)
+{
+    float f = bits_float(bits);
+
+    if (!isfinite(f) || f < (float)min || f > (float)max)
+        return GEV_STATUS_INVALID_PARAMETER;
+    *to = f;
+    return GEV_STATUS_SUCCESS;
+}
+
+static uint16_t set_switch(int *to, uint32_t v)
+{
+    if (v > 1)
+        return GEV_STATUS_INVALID_PARAMETER;
+    *to = (int)v;
+    return GEV_STATUS_SUCCESS;
+}
+
+/* Settings of the sensor and the monitor, also while images are sent. */
+static uint16_t write_control(struct camera *c, uint32_t addr, uint32_t v)
+{
+    struct sensor_controls ctl;
+    struct sensor_info info;
+    uint16_t st = GEV_STATUS_SUCCESS;
+
+    get_controls(c, &ctl, &info);
+    if ((ctl.auto_exposure && (addr == REG_EXPOSURE_TIME || addr == REG_GAIN)) ||
+        (ctl.auto_wb && (addr == REG_BALANCE_RATIO_RED || addr == REG_BALANCE_RATIO_BLUE)))
+        return GEV_STATUS_WRITE_PROTECT;
+
+    switch (addr) {
+    case REG_EXPOSURE_AUTO:      st = set_switch(&ctl.auto_exposure, v); break;
+    case REG_BALANCE_WHITE_AUTO: st = set_switch(&ctl.auto_wb, v); break;
+    case REG_HDMI_LINEAR:        st = set_switch(&ctl.hdmi_linear, v); break;
+    case REG_HDMI_MIRROR:        st = set_switch(&ctl.hdmi_mirror, v); break;
+    case REG_FOCUS_AID:          st = set_switch(&ctl.focus, v); break;
+    case REG_EXPOSURE_TIME:
+        st = set_float(&ctl.exposure_us, v, EXPOSURE_TIME_MIN, info.exposure_max_us);
+        break;
+    case REG_GAIN:
+        st = set_float(&ctl.gain, v, GAIN_MIN, GAIN_MAX);
+        break;
+    case REG_BALANCE_RATIO_RED:
+        st = set_float(&ctl.wb_red, v, BALANCE_RATIO_MIN, BALANCE_RATIO_MAX);
+        break;
+    case REG_BALANCE_RATIO_BLUE:
+        st = set_float(&ctl.wb_blue, v, BALANCE_RATIO_MIN, BALANCE_RATIO_MAX);
+        break;
+    case REG_EXPOSURE_AUTO_TARGET:
+        if (v < EXPOSURE_TARGET_MIN || v > EXPOSURE_TARGET_MAX)
+            return GEV_STATUS_INVALID_PARAMETER;
+        ctl.ae_target = v;
+        break;
+    case REG_HDMI_MODE:
+        if (v > HDMI_MODE_BARS)
+            return GEV_STATUS_INVALID_PARAMETER;
+        ctl.hdmi_mode = v;
+        break;
+    }
+    if (st != GEV_STATUS_SUCCESS)
+        return st;
+    if (c->src && c->src->set_controls)
+        c->src->set_controls(c->src, &ctl);
+    else
+        c->controls = ctl;
+    return GEV_STATUS_SUCCESS;
+}
+
 static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
 {
     uint32_t size;
@@ -434,6 +545,18 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_GAMMA_SRGB:
     case REG_NOISE_REDUCTION:
         return write_image_reg(c, addr, v);
+    case REG_EXPOSURE_AUTO:
+    case REG_EXPOSURE_TIME:
+    case REG_GAIN:
+    case REG_EXPOSURE_AUTO_TARGET:
+    case REG_BALANCE_WHITE_AUTO:
+    case REG_BALANCE_RATIO_RED:
+    case REG_BALANCE_RATIO_BLUE:
+    case REG_HDMI_MODE:
+    case REG_HDMI_LINEAR:
+    case REG_HDMI_MIRROR:
+    case REG_FOCUS_AID:
+        return write_control(c, addr, v);
     case REG_ACQ_MODE:
         return v == 0 ? GEV_STATUS_SUCCESS : GEV_STATUS_INVALID_PARAMETER;
     case REG_ACQ_START:
@@ -477,6 +600,9 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_FRAME_RATE_MAX:
     case REG_CAPTURE_OVERFLOWS:
     case REG_CAPTURE_BAD_FRAMES:
+    case REG_EXPOSURE_TIME_MAX:
+    case REG_FOCUS_MEASURE:
+    case REG_SENSOR_PIXEL_CLOCK:
         return GEV_STATUS_WRITE_PROTECT;
     }
 

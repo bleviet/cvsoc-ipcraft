@@ -168,11 +168,16 @@ int main(void)
         CHECK(fabs(set.exposure_us - 30000) < 1e-6 && fabs(set.gain - 2.0) < 1e-9);
     }
 
-    /* Too dark: exposure rises before gain, and by at most 8x per step. */
+    /* Too dark: exposure rises before gain, and by at most 64x per step. */
     set = (struct ae_setting){ 10000, 1.0 };
     s = (struct ae_stats){ .mean = AE_BLACK_LEVEL };
     CHECK(ae_step(&limits, &s, &set) == 1);
-    CHECK(fabs(set.exposure_us - 80000) < 1e-6 && set.gain == 1.0);
+    CHECK(set.exposure_us == limits.exposure_max_us && fabs(set.gain - 640.0 / 272) < 1e-6);
+    /* Dim but measurable: right after one step. */
+    set = (struct ae_setting){ 2000, 1.0 };
+    s = (struct ae_stats){ .mean = AE_BLACK_LEVEL + 5 };
+    CHECK(ae_step(&limits, &s, &set) == 1);
+    CHECK(fabs(set.exposure_us / 40000 - 1.0) < 0.1 && set.gain == 1.0);
 
     /* Much of the frame clipped: halve at least, though the mean is only a
      * little high. A few clipped highlights at the target change nothing. */
@@ -187,7 +192,7 @@ int main(void)
      * camd's old default (mean 14). */
     set = (struct ae_setting){ 20000, 2.0 };
     steps = converge(LAB_RESPONSE, &set, &mean);
-    CHECK(steps < 6);
+    CHECK(steps <= 3);
     CHECK(fabs(mean - AE_TARGET_DEFAULT) < 10);
     CHECK(set.exposure_us == limits.exposure_max_us && set.gain > 2.0 && set.gain < 6.0);
     printf("lab scene: %d steps, exposure %.0f us, gain %.2f, mean %.1f\n",
@@ -196,7 +201,7 @@ int main(void)
     /* Daylight, 1000x brighter, from the lab setting: saturated at first,
      * then down to a short exposure at gain 1. */
     steps = converge(LAB_RESPONSE * 1000, &set, &mean);
-    CHECK(steps < 10);
+    CHECK(steps <= 5);
     CHECK(fabs(mean - AE_TARGET_DEFAULT) < 10);
     CHECK(set.gain == 1.0 && set.exposure_us < 2000);
     printf("daylight:  %d steps, exposure %.0f us, gain %.2f, mean %.1f\n",
@@ -215,7 +220,7 @@ int main(void)
 
     /* Darkness: stops at the limits instead of hunting. */
     steps = converge(0.0, &set, &mean);
-    CHECK(steps < 6);
+    CHECK(steps <= 4);
     CHECK(set.exposure_us == limits.exposure_max_us && set.gain == limits.gain_max);
 
     if (failures) {

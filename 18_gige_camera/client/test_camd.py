@@ -19,6 +19,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 import gev
+import viewer
 from golden import tpg_model
 
 PROJECT = pathlib.Path(__file__).resolve().parent.parent
@@ -61,7 +62,10 @@ class CamdTest(unittest.TestCase):
                                ("COLOR_CORRECTION", 1), ("GAMMA_SRGB", 1),
                                ("OFFSET_X", 0), ("OFFSET_Y", 0), ("WIDTH", SENSOR_W),
                                ("HEIGHT", SENSOR_H),
-                               ("TEST_PATTERN", 1)):
+                               ("TEST_PATTERN", 1), ("EXPOSURE_AUTO", 1),
+                               ("EXPOSURE_AUTO_TARGET", 110), ("BALANCE_WHITE_AUTO", 1),
+                               ("HDMI_MODE", 0), ("HDMI_LINEAR", 0), ("HDMI_MIRROR", 0),
+                               ("FOCUS_AID", 0)):
                 self.cam.write_reg(gev.REG[reg], value)
             self.cam.write_float(gev.REG["FRAME_RATE"], 10.0)
         finally:
@@ -105,7 +109,7 @@ class CamdTest(unittest.TestCase):
                         "ColorCorrectionEnable", "GammaSRGB", "NoiseReduction",
                         "PayloadSize", "AcquisitionMode", "AcquisitionStart",
                         "AcquisitionStop", "AcquisitionFrameRate", "TestPattern",
-                        "CaptureOverflows", "CaptureBadFrames",
+                        "CaptureOverflows", "CaptureBadFrames", *gev.FEATURES,
                         "GevSCPSPacketSize", "TLParamsLocked", "DeviceVendorName",
                         "DeviceModelName", "DeviceSerialNumber", "Device"):
             self.assertIn(feature, names)
@@ -367,6 +371,69 @@ class CamdTest(unittest.TestCase):
             finally:
                 rx.close()
             self.assertEqual(log, [rx.port])
+
+    def test_sensor_controls(self):
+        """Exposure, gain and white balance: read-only while the camera sets them itself,
+        within their limits otherwise, and also while images are sent."""
+        cam = self.cam
+        self.assertEqual((cam.get("ExposureAuto"), cam.get("BalanceWhiteAuto"),
+                          cam.get("ExposureAutoTarget")), (1, 1, 110))
+        for name in ("ExposureTime", "Gain", "BalanceRatioRed", "BalanceRatioBlue"):
+            self.assertStatus(gev.WRITE_PROTECT, cam.set, name, 2)
+        rx = gev.Gvsp("127.0.0.1")
+        try:
+            gev.start_stream(cam, rx, "127.0.0.1")
+            cam.set("ExposureAuto", 0)
+            cam.set("BalanceWhiteAuto", 0)
+            for name, good, bad in (("ExposureTime", (50, 12345.5), (49, 100001, float("nan"))),
+                                    ("Gain", (1, 63, 2.5), (0.9, 63.1)),
+                                    ("BalanceRatioRed", (0.25, 4, 1.25), (0.2, 4.1)),
+                                    ("BalanceRatioBlue", (0.25, 4, 1.5), (0.2, 4.1)),
+                                    ("ExposureAutoTarget", (20, 230), (19, 231)),
+                                    ("HdmiMode", (1, 2, 0), (3,)), ("HdmiLinear", (1, 0), (2,)),
+                                    ("HdmiMirror", (1, 0), (2,)), ("FocusAid", (1, 0), (2,))):
+                for v in good:
+                    cam.set(name, v)
+                    self.assertEqual(cam.get(name), v, name)
+                for v in bad:
+                    self.assertStatus(gev.INVALID_PARAMETER, cam.set, name, v)
+        finally:
+            gev.stop_stream(cam)
+            rx.close()
+        for name in ("EXPOSURE_TIME_MAX", "FOCUS_MEASURE", "SENSOR_PIXEL_CLOCK"):
+            self.assertStatus(gev.WRITE_PROTECT, cam.write_reg, gev.REG[name], 0)
+        # The longest exposure is the frame time, also for one that was set before.
+        cam.set("AcquisitionFrameRate", 50)
+        cam.set("ExposureTime", 20000)
+        cam.set("AcquisitionFrameRate", 60)
+        self.assertAlmostEqual(cam.get("ExposureTime"), 1e6 / 60, delta=1)
+
+    def test_viewer_controls_and_commands(self):
+        """The viewer changes the sensor's settings without stopping the stream, and lists
+        the register writes behind them."""
+        self.cam.release()
+        cam = viewer.Camera("127.0.0.1", PORT, 1500)
+        try:
+            cam.start()
+            before = cam.gvcp.count
+            cam.set_controls(dict(gain=3, exposure_us=1e9, exposure_auto=0, hdmi_mirror=1))
+            state = cam.state()["controls"]
+            self.assertEqual((state["exposure_auto"], state["gain"], state["hdmi_mirror"]),
+                             (0, 3, 1))
+            self.assertEqual(state["exposure_us"], state["exposure_max_us"])   # limited to it
+            log = [e for e in cam.gvcp.log if e["n"] > before]
+            self.assertEqual([e["text"] for e in log],
+                             ["ExposureAuto = 0", "ExposureTime = 100000 us", "Gain = 3",
+                              "HdmiMirror = 1"])
+            self.assertEqual((log[2]["addr"], log[2]["value"], log[2]["ok"]),
+                             ("0x00010074", "0x40400000", True))
+            with self.assertRaises(gev.GevError):
+                cam.set_controls(dict(wb_red=2))           # the automatic sets it
+            self.assertFalse(cam.gvcp.log[-1]["ok"])
+            self.assertTrue(cam.want_stream)
+        finally:
+            cam.close()
+            self.cam.take_control()
 
     def test_image_registers_busy_while_acquiring(self):
         rx = gev.Gvsp("127.0.0.1")

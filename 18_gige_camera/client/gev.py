@@ -35,6 +35,9 @@ SCPS_FIRE, SCPS_DO_NOT_FRAGMENT, SCPS_SIZE = 1 << 31, 1 << 30, 0xFFFF   # bits o
 PACKET_SIZE = 1500                                 # fits everywhere
 IP_UDP_OVERHEAD = 28                               # counted in the packet size
 CCP_CONTROL = 0x2
+# Some frames of the largest size, for moments in which the program does not get to read
+# (the viewer also sends the images to the browser)
+RECEIVE_BUFFER = 64 << 20
 
 REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            OFFSET_X=0x10010, OFFSET_Y=0x10014, PIXEL_FORMAT=0x10018,
@@ -45,7 +48,33 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            BINNING=0x10048, BINNING_SKIP_ROWS=0x1004C,
            SENSOR_WIDTH=0x10050, SENSOR_HEIGHT=0x10054,
            DIGITAL_BINNING=0x10058, COLOR_CORRECTION=0x1005C, GAMMA_SRGB=0x10060,
-           NOISE_REDUCTION=0x10064)
+           NOISE_REDUCTION=0x10064, EXPOSURE_AUTO=0x10068, EXPOSURE_TIME=0x1006C,
+           EXPOSURE_TIME_MAX=0x10070, GAIN=0x10074, EXPOSURE_AUTO_TARGET=0x10078,
+           BALANCE_WHITE_AUTO=0x1007C, BALANCE_RATIO_RED=0x10080, BALANCE_RATIO_BLUE=0x10084,
+           HDMI_MODE=0x10088, HDMI_LINEAR=0x1008C, HDMI_MIRROR=0x10090, FOCUS_AID=0x10094,
+           FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C)
+
+# The names of the settings in the GenICam description: name -> (register, type, unit)
+FEATURES = {
+    "PixelFormat": ("PIXEL_FORMAT", int, ""), "TestPattern": ("TEST_PATTERN", int, ""),
+    "Width": ("WIDTH", int, ""), "Height": ("HEIGHT", int, ""),
+    "OffsetX": ("OFFSET_X", int, ""), "OffsetY": ("OFFSET_Y", int, ""),
+    "BinningHorizontal": ("BINNING", int, ""), "BinningSkipRows": ("BINNING_SKIP_ROWS", int, ""),
+    "DigitalBinning": ("DIGITAL_BINNING", int, ""),
+    "ColorCorrectionEnable": ("COLOR_CORRECTION", int, ""), "GammaSRGB": ("GAMMA_SRGB", int, ""),
+    "NoiseReduction": ("NOISE_REDUCTION", int, ""),
+    "AcquisitionFrameRate": ("FRAME_RATE", float, "Hz"),
+    "ExposureAuto": ("EXPOSURE_AUTO", int, ""),
+    "ExposureAutoTarget": ("EXPOSURE_AUTO_TARGET", int, ""),
+    "ExposureTime": ("EXPOSURE_TIME", float, "us"), "Gain": ("GAIN", float, ""),
+    "BalanceWhiteAuto": ("BALANCE_WHITE_AUTO", int, ""),
+    "BalanceRatioRed": ("BALANCE_RATIO_RED", float, ""),
+    "BalanceRatioBlue": ("BALANCE_RATIO_BLUE", float, ""),
+    "HdmiMode": ("HDMI_MODE", int, ""), "HdmiLinear": ("HDMI_LINEAR", int, ""),
+    "HdmiMirror": ("HDMI_MIRROR", int, ""), "FocusAid": ("FOCUS_AID", int, ""),
+    "FocusMeasure": ("FOCUS_MEASURE", float, ""),
+    "SensorPixelClock": ("SENSOR_PIXEL_CLOCK", float, "Hz"),
+}
 
 MONO8, BAYER_GR8, RGB8 = 0x01080001, 0x01080008, 0x02180014
 
@@ -198,6 +227,14 @@ class Gvcp:
     def write_float(self, addr, value):
         self.write_reg(addr, struct.unpack(">I", struct.pack(">f", value))[0])
 
+    def get(self, feature):
+        reg, kind, _ = FEATURES[feature]
+        return (self.read_float if kind is float else self.read_reg)(REG[reg])
+
+    def set(self, feature, value):
+        reg, kind, _ = FEATURES[feature]
+        (self.write_float if kind is float else self.write_reg)(REG[reg], kind(value))
+
     def read_mem(self, addr, count):
         out = b""
         while len(out) < count:
@@ -234,7 +271,7 @@ class Gvsp:
 
     def __init__(self, bind_ip="0.0.0.0", timeout=2.0):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, RECEIVE_BUFFER)
         self.sock.bind((bind_ip, 0))
         self.sock.settimeout(timeout)
         self.port = self.sock.getsockname()[1]
@@ -346,7 +383,21 @@ def main():
     g.add_argument("--packet-size", type=int,
                    help="GVSP packet size (default: the largest that arrives here)")
     g.add_argument("--save", help="write the last frame as a PGM file")
+    g = sub.add_parser("get", help="read settings, e.g. get ExposureTime Gain")
+    g.add_argument("feature", nargs="*", metavar="FEATURE", help="default: all")
+    g = sub.add_parser("set", help="change settings, e.g. set ExposureAuto=0 ExposureTime=20000")
+    g.add_argument("setting", nargs="+", metavar="FEATURE=VALUE")
     args = p.parse_args()
+
+    settings = [s.partition("=")[::2] for s in getattr(args, "setting", [])]
+    for name in [n for n, _ in settings] + getattr(args, "feature", []):
+        if name not in FEATURES:
+            p.error(f"no setting {name}. There are: {', '.join(FEATURES)}")
+    for name, value in settings:
+        try:
+            FEATURES[name][1](value)
+        except ValueError:
+            p.error(f"{name}={value}: not a number")
 
     if not args.host:
         if args.cmd != "discover":
@@ -367,6 +418,28 @@ def main():
     elif args.cmd == "xml":
         _, data = gvcp.xml()
         sys.stdout.write(data.decode())
+    elif args.cmd == "get":
+        for name in args.feature or FEATURES:
+            print(f"{name:22} {gvcp.get(name):g} {FEATURES[name][2]}".rstrip()
+                  if FEATURES[name][1] is float else f"{name:22} {gvcp.get(name)}")
+    elif args.cmd == "set":
+        try:
+            gvcp.take_control()
+        except GevError as e:
+            if e.status != ACCESS_DENIED:
+                raise
+            sys.exit("Another program controls the camera. Stop it first, for example the viewer.")
+        try:
+            for name, value in settings:
+                try:
+                    gvcp.set(name, value)
+                except GevError as e:
+                    sys.exit(f"{name}={value}: " + {
+                        INVALID_PARAMETER: "the camera rejects this value",
+                        WRITE_PROTECT: "the automatic sets it; switch that off first",
+                    }.get(e.status, str(e)))
+        finally:
+            gvcp.release()
     elif args.cmd == "grab":
         gvsp = Gvsp()
         local_ip = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

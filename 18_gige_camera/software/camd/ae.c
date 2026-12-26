@@ -7,7 +7,9 @@
 #include "ae.h"
 
 #define AE_DEAD_BAND    0.08            /* no change within +-8 % of the target */
-#define AE_STEP_MAX     8.0             /* exposure x gain changes at most 8x per step */
+#define AE_STEP_UP      64.0            /* exposure x gain rises at most 64x per step, */
+#define AE_STEP_DOWN    16.0            /* and falls at most 16x */
+#define AE_SIGNAL_ERROR 0.5             /* uncertainty of the black level, 8-bit */
 #define AE_CLIP_FRACTION 0.25           /* more clipped cells: the mean underestimates */
 #define AWB_DEAD_BAND   0.04            /* gain steps are 1/8 (3-12 %): don't hunt */
 #define AWB_MIN_SIGNAL  4.0             /* channel means closer to black are noise */
@@ -136,9 +138,12 @@ int ae_step(const struct ae_limits *l, const struct ae_stats *s, struct ae_setti
     double want = l->target - AE_BLACK_LEVEL;
     double ratio, total, exposure, gain;
 
-    if (signal < 0.5)
-        signal = 0.5;                   /* black: step up by the maximum */
-    ratio = want / signal;
+    if (signal < 0.0)
+        signal = 0.0;
+    /* The sensor is linear and the statistics are sums over all pixels, so one step
+     * leads to the target from far below too. Only near black the ratio is uncertain:
+     * take the lower brightness, which needs one more step but does not flash. */
+    ratio = want / (signal + AE_SIGNAL_ERROR);
     if (fabs(ratio - 1.0) <= AE_DEAD_BAND) {
         /* Bright enough: keep the brightness. The split below may still
          * change: when the frame time has grown (a slower mode), exposure
@@ -146,13 +151,14 @@ int ae_step(const struct ae_limits *l, const struct ae_stats *s, struct ae_setti
          * faster mode needed it. */
         ratio = 1.0;
     } else {
-        /* Clipping hides how far over the target a bright frame is: step
-         * down at least 2x while much of it clips. A few clipped highlights
-         * (a lamp, a window) are normal at the right exposure and do not
-         * count. */
-        if (ratio < 1.0 && s->clipped > AE_CLIP_FRACTION && ratio > 0.5)
-            ratio = 0.5;
-        ratio = clampd(ratio, 1.0 / AE_STEP_MAX, AE_STEP_MAX);
+        /* Clipping hides how far over the target a bright frame is: the more
+         * of it clips, the larger the step down, at least 2x. Too large is
+         * better than too small, because the way back up takes only one step.
+         * A few clipped highlights (a lamp, a window) are normal at the right
+         * exposure and do not count. */
+        if (ratio < 1.0 && s->clipped > AE_CLIP_FRACTION)
+            ratio = fmin(0.5, ratio * (1.0 - s->clipped));
+        ratio = clampd(ratio, 1.0 / AE_STEP_DOWN, AE_STEP_UP);
     }
 
     /* Exposure first (no noise cost), gain once exposure is at its limit. */

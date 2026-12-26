@@ -41,7 +41,7 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
     overflow: hidden;
     color: var(--text); font: 14px/1.6 var(--body);
     background:
@@ -126,8 +126,8 @@
   .seg button[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 700;
                                      box-shadow: inset 0 0 0 1px var(--accent); }
 
-  /* ── The rail of controls: three tabs, each fits the window (no scrolling) */
-  aside { grid-row: 2 / 4; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  /* ── The rail of controls: four tabs, each fits the window (a very low one scrolls) */
+  aside { grid-row: 2 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
           background: color-mix(in srgb, var(--bg-card) 86%, transparent); border-right: 1px solid var(--line); }
   body.rail-closed aside { border-right: 0; visibility: hidden; }
   aside > * { width: var(--rail); }
@@ -139,16 +139,16 @@
              color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent);
              border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); overflow-wrap: anywhere; }
   #message:empty { display: none; }
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; border-bottom: 1px solid var(--line); }
+  .tabs { display: grid; grid-template-columns: repeat(4, auto); margin-top: 14px; border-bottom: 1px solid var(--line); }
   .tabs button { position: relative; border: 0; border-radius: 0; background: none; padding: 9px 4px 10px;
-                 font: 500 0.76rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+                 font: 500 0.74rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .tabs button:hover:not(:disabled) { color: var(--text); }
   .tabs button[aria-selected="true"] { color: var(--text); }
   .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px;
                                                height: 2px; border-radius: 2px; background: var(--accent); }
   .panels { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .panels[hidden], .panel[hidden] { display: none; }
-  .panel { flex: 1; min-height: 0; padding: 4px 16px 14px; overflow: hidden; animation: rise .28s ease both; }
+  .panel { flex: 1; min-height: 0; padding: 4px 16px 14px; overflow: hidden auto; scrollbar-width: thin; animation: rise .28s ease both; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
   .panel h2 { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line);
               font: 500 0.72rem/1.2 var(--display); letter-spacing: 0.18em;
@@ -166,6 +166,36 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   .grid2.middle { align-items: center; }
   .grid2.middle .field, .grid2.middle label.switch { margin-top: 10px; }
+
+  /* A value: slider and number */
+  .ctl { display: grid; grid-template-columns: 68px minmax(0, 1fr) 74px 18px; align-items: center; gap: 8px; margin-top: 7px; }
+  .ctl label { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+  .ctl input[type=range] { margin: 0; }
+  .ctl input[type=number] { padding: 4px 6px; text-align: right; appearance: textfield; }
+  .ctl input[type=number]::-webkit-inner-spin-button { display: none; }
+  .ctl span { color: var(--muted); font-size: 12px; }
+  .ctl:has(input:disabled) label, .ctl:has(input:disabled) span { opacity: .6; }
+  .ctl input:disabled { opacity: .7; }
+
+  /* The commands behind the settings: under the image, closed at first */
+  #commands { grid-column: 2; grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px;
+              height: 208px; padding: 10px 18px 12px; border-top: 1px solid var(--line); background: var(--bg-card); }
+  #commands[hidden] { display: none; }
+  .cmdCol { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  #commands h2 { margin: 0 0 6px; font: 500 12.5px var(--body); }
+  #commands .cmd + h2 { margin-top: 10px; }
+  #commands h2 span { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  #cmdLog, .cmd code { scrollbar-width: thin; font: 11.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  #cmdLog { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 6px 10px; list-style: none; white-space: pre;
+            background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+  #cmdLog b { font-weight: 500; color: var(--accent); }
+  #cmdLog i { font-style: normal; color: var(--muted); }
+  #cmdLog .refused { color: var(--warn); }
+  .cmd { display: flex; align-items: flex-start; gap: 8px; min-height: 0; }
+  .cmd code { flex: 1; min-width: 0; max-height: 68px; overflow: auto; padding: 5px 10px;
+              background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+  .cmd code span { white-space: nowrap; }                /* lines break between words only */
+  .cmd button { padding: 4px 10px; font-size: 12.5px; }
 
   /* The region, to scale */
   #regionMap { --map: 128px; --ar: 1.333; position: relative; width: 100%; max-width: calc(var(--map) * var(--ar));
@@ -197,7 +227,7 @@
           font-size: 12px; line-height: 2.1; }
 
   /* ── Stream figures: one line under the image */
-  #strip { grid-column: 2; grid-row: 3; display: flex; align-items: center; gap: 22px; min-width: 0;
+  #strip { grid-column: 2; grid-row: 4; display: flex; align-items: center; gap: 22px; min-width: 0;
            padding: 8px 18px; border-top: 1px solid var(--line); background: var(--nav-bg);
            backdrop-filter: blur(14px); white-space: nowrap; overflow: hidden; }
   .rate { display: flex; align-items: baseline; gap: 8px; flex: none; }
@@ -296,6 +326,8 @@
     .panel h2 { margin-top: 12px; padding-top: 11px; }
     .seg button { padding: 5px 4px; } input[type=number], select { padding: 5px 10px; }
     #regionMap { --map: 96px; }
+    .ctl { margin-top: 4px; } .ctl input[type=number] { padding: 2px 6px; }
+    #commands { height: 170px; } .cmd code { max-height: 40px; }
   }
   @media (max-height: 680px) {
     .top { padding-top: 10px; } .tabs { margin-top: 10px; }
@@ -303,11 +335,12 @@
     #regionMap { --map: 64px; } #applied { padding: 7px 16px; }
   }
   @media (max-width: 860px) {
-    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; --rail: 100vw; }
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; --rail: 100vw; }
     header { grid-column: 1; }
     main { grid-row: 2; }
-    #strip { grid-column: 1; grid-row: 3; }
-    aside { grid-row: 4; border-right: 0; border-top: 1px solid var(--line); }
+    #commands { grid-column: 1; grid-template-columns: minmax(0, 1fr); } #commands .cmdCol + .cmdCol { display: none; }
+    #strip { grid-column: 1; grid-row: 4; }
+    aside { grid-row: 5; border-right: 0; border-top: 1px solid var(--line); }
     body.rail-closed { grid-template-columns: minmax(0, 1fr); }
     body.rail-closed aside { display: none; }
     header .where, .eyebrow { display: none; }
@@ -350,6 +383,7 @@
     <div class="tabs" role="tablist" aria-label="Settings">
       <button role="tab" id="tabCapture" aria-controls="panelCapture" aria-selected="true">Capture</button>
       <button role="tab" id="tabRegion" aria-controls="panelRegion" aria-selected="false" tabindex="-1">Region</button>
+      <button role="tab" id="tabSensor" aria-controls="panelSensor" aria-selected="false" tabindex="-1">Sensor</button>
       <button role="tab" id="tabDisplay" aria-controls="panelDisplay" aria-selected="false" tabindex="-1">Display</button>
     </div>
   </div>
@@ -432,6 +466,68 @@
     </div>
   </form>
 
+  <div class="panels" id="sensorPanels" hidden>
+    <div class="panel" role="tabpanel" id="panelSensor" aria-labelledby="tabSensor">
+      <p class="note first" id="sensorNote" hidden>This camera does not offer these settings. Update its program: make run-camd BOARD=…</p>
+      <div class="field">
+        <span class="label">Exposure <output id="autoExposureState"></output></span>
+        <select id="exposureAuto" data-seg="Exposure">
+          <option value="1" data-short="Automatic">Automatic: the camera sets time and gain</option>
+          <option value="0" data-short="Manual">Manual: starts with the values in use</option>
+        </select>
+      </div>
+      <div class="ctl" title="The mean pixel value that the automatic aims at">
+        <label for="aeTarget">Brightness</label>
+        <input id="aeTargetSlide" type="range" min="0" max="1000" aria-label="Brightness, slider">
+        <input id="aeTarget" type="number" min="20" max="230" step="1"><span></span>
+      </div>
+      <div class="ctl" title="Exposure time. At most the time of one frame: a lower frame rate allows more">
+        <label for="exposure">Time</label>
+        <input id="exposureSlide" type="range" min="0" max="1000" aria-label="Time, slider">
+        <input id="exposure" type="number" min="0.05" max="1000" step="any"><span>ms</span>
+      </div>
+      <div class="ctl" title="Gain of the sensor: brighter, but with more grain. Analog up to 15.75, digital above">
+        <label for="gain">Gain</label>
+        <input id="gainSlide" type="range" min="0" max="1000" aria-label="Gain, slider">
+        <input id="gain" type="number" min="1" max="63" step="any"><span>×</span>
+      </div>
+      <div class="field">
+        <span class="label">White balance <output id="autoWbState"></output></span>
+        <select id="wbAuto" data-seg="White balance of the camera">
+          <option value="1" data-short="Automatic">Automatic: grey things come out grey</option>
+          <option value="0" data-short="Manual">Manual: starts with the values in use</option>
+        </select>
+      </div>
+      <div class="ctl" title="Red gain relative to green">
+        <label for="wbRed">Red</label>
+        <input id="wbRedSlide" type="range" min="0" max="1000" aria-label="Red, slider">
+        <input id="wbRed" type="number" min="0.25" max="4" step="any"><span>×</span>
+      </div>
+      <div class="ctl" title="Blue gain relative to green">
+        <label for="wbBlue">Blue</label>
+        <input id="wbBlueSlide" type="range" min="0" max="1000" aria-label="Blue, slider">
+        <input id="wbBlue" type="number" min="0.25" max="4" step="any"><span>×</span>
+      </div>
+      <h2>Monitor <span class="tag">HDMI of the board</span></h2>
+      <div class="field">
+        <select id="hdmiMode" data-seg="Image on the monitor">
+          <option value="0" data-short="Color">Color</option>
+          <option value="1" data-short="Grey">Grey</option>
+          <option value="2" data-short="Color bars">Test pattern: color bars</option>
+        </select>
+      </div>
+      <div class="grid2">
+        <label class="switch" title="Left and right exchanged on the monitor"><span>Mirror</span><input id="hdmiMirror" type="checkbox"></label>
+        <label class="switch" title="Show the values without the display curve"><span>Linear</span><input id="hdmiLinear" type="checkbox"></label>
+      </div>
+      <h2>Lens</h2>
+      <label class="switch" title="The camera measures the sharpness in the middle of the image once a second. Turn the lens until the value peaks.">
+        <span>Focus aid<small id="focusState">Measures the sharpness</small></span>
+        <input id="focusAid" type="checkbox">
+      </label>
+    </div>
+  </div>
+
   <div class="panels" id="displayPanels" hidden>
     <div class="panel" role="tabpanel" id="panelDisplay" aria-labelledby="tabDisplay">
       <p class="note first" id="displayNote">Changes show at once and stay in the browser.</p>
@@ -468,7 +564,7 @@
         <input id="brightness" type="range" min="-1" max="3" step="0.1" value="0">
       </div>
       <label class="switch"><span>Display curve (sRGB)</span><input id="curve" type="checkbox" checked></label>
-      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
+      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>T</kbd> commands · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
     </div>
   </div>
 
@@ -499,6 +595,9 @@
       <button id="histoBtn" class="icon" aria-pressed="false" aria-label="Histogram of the received frame (H)" title="Histogram of the received frame (H)">
         <svg viewBox="0 0 24 24"><path d="M4 20V13M8 20V8M12 20V4M16 20v-9M20 20v-5"/></svg>
       </button>
+      <button id="commandsBtn" class="icon" aria-pressed="false" aria-controls="commands" aria-label="Commands behind the settings (T)" title="Commands behind the settings (T)">
+        <svg viewBox="0 0 24 24"><path d="M4.5 7 9.5 12l-5 5M12.5 17.5h7"/></svg>
+      </button>
       <button id="mirrorBtn" class="icon" aria-pressed="false" aria-label="Mirror left and right, for a camera that faces you (M)" title="Mirror: left and right exchanged, for a camera that faces you. Saved images and coordinates stay the camera's. (M)">
         <svg viewBox="0 0 24 24"><path d="M12 3v18M8.5 7 4 12l4.5 5zM15.5 7 20 12l-4.5 5z"/></svg>
       </button>
@@ -508,6 +607,19 @@
     </div>
   </div>
 </main>
+
+<section id="commands" aria-label="Commands behind the settings" hidden>
+  <div class="cmdCol">
+    <h2>Sent to the camera <span>GigE Vision register writes, newest last</span></h2>
+    <ol id="cmdLog" tabindex="0"></ol>
+  </div>
+  <div class="cmdCol">
+    <h2>The settings of the Sensor tab without the viewer <span>stop the viewer first</span></h2>
+    <div class="cmd"><code id="cmdSet"></code><button type="button" data-copy="cmdSet">Copy</button></div>
+    <h2>The same as start values of the camera program</h2>
+    <div class="cmd"><code id="cmdStart"></code><button type="button" data-copy="cmdStart">Copy</button></div>
+  </div>
+</section>
 
 <footer id="strip" aria-label="Stream statistics">
   <div class="rate">
@@ -989,6 +1101,8 @@ function show(s) {
     $("message").textContent = s.hint;
   }
   if (!formLoaded) { loadForm(c); formLoaded = true; }
+  loadControls(s.controls);
+  if (commands.on) showCommands();
 }
 
 function loadForm(c) {
@@ -1106,6 +1220,149 @@ $("cameraForm").addEventListener("change", () => applySoon());
 $("cameraForm").addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.matches("input[type=number]")) e.target.blur();
 });
+// ── Settings of the sensor and the monitor: they take effect while the stream goes on,
+// so they are sent at once. The sliders are logarithmic, except for the brightness.
+const values = {
+  aeTarget: {key: "ae_target", min: 20, max: 230, digits: 0, linear: true},
+  exposure: {key: "exposure_us", min: 0.05, max: 1000, digits: 2, scale: 1000},   // shown in ms
+  gain: {key: "gain", min: 1, max: 63, digits: 2},
+  wbRed: {key: "wb_red", min: 0.25, max: 4, digits: 3},
+  wbBlue: {key: "wb_blue", min: 0.25, max: 4, digits: 3},
+};
+const choices = {exposureAuto: "exposure_auto", wbAuto: "wb_auto", hdmiMode: "hdmi_mode",
+                 hdmiMirror: "hdmi_mirror", hdmiLinear: "hdmi_linear", focusAid: "focus_aid"};
+const toSlide = (v, x) => 1000 * (v.linear ? (x - v.min) / (v.max - v.min) : Math.log(x / v.min) / Math.log(v.max / v.min));
+const fromSlide = (v, t) => v.linear ? v.min + (v.max - v.min) * t / 1000 : v.min * Math.pow(v.max / v.min, t / 1000);
+let unsent = null, sending = false, held = null;       // held: the slider under the pointer
+let focusBest = 0;
+
+function loadControls(c) {
+  $("sensorNote").hidden = !!c;
+  for (const id of Object.keys(choices)) $(id).disabled = !c;
+  for (const id of Object.keys(values)) $(id).disabled = $(id + "Slide").disabled = !c;
+  if (!c) { syncSegments(); return; }
+  if (unsent || sending) return;                       // the page is ahead of the camera
+  for (const [id, key] of Object.entries(choices))
+    if ($(id).type === "checkbox") $(id).checked = c[key] === 1; else $(id).value = c[key];
+  values.exposure.max = c.exposure_max_us / 1000;
+  const auto = c.exposure_auto === 1, wb = c.wb_auto === 1;
+  $("aeTarget").disabled = $("aeTargetSlide").disabled = !auto;
+  for (const id of ["exposure", "gain"]) $(id).disabled = $(id + "Slide").disabled = auto;
+  for (const id of ["wbRed", "wbBlue"]) $(id).disabled = $(id + "Slide").disabled = wb;
+  for (const [id, v] of Object.entries(values)) {
+    const x = c[v.key] / (v.scale || 1);
+    $(id).max = v.max;
+    if (document.activeElement !== $(id)) $(id).value = Number(x.toFixed(v.digits));
+    if (held !== id) $(id + "Slide").value = toSlide(v, x);
+  }
+  $("autoExposureState").textContent = `at most ${(c.exposure_max_us / 1000).toFixed(1)} ms`;
+  $("autoWbState").textContent = auto || wb ? "" : "fixed";
+  if (!c.focus_aid || !c.focus) focusBest = 0;
+  focusBest = Math.max(focusBest, c.focus);
+  $("focusState").textContent = !c.focus_aid ? "Measures the sharpness"
+    : c.focus ? `Sharpness ${c.focus.toFixed(2)}, best ${focusBest.toFixed(2)}`
+    : state.config.pixel_format === RGB8 ? "Needs the pixel format Bayer or Mono8"
+    : "Waiting for a steady image";
+  syncSegments();
+}
+
+// One request at a time; what changes meanwhile goes with the next one.
+async function sendControls(patch) {
+  unsent = {...unsent, ...patch};
+  if (sending) return;
+  sending = true;
+  applied("busy", "Applying");
+  let s = null;
+  try {
+    while (unsent) {
+      const body = JSON.stringify(unsent);
+      unsent = null;
+      s = await (await fetch("/api/controls", {method: "POST", body})).json();
+      if (s.error) unsent = null;
+    }
+  } catch (e) {
+    unsent = null;
+    $("message").textContent = "viewer.py does not answer. Is it still running?";
+  }
+  sending = false;
+  if (s && s.camera) show(s);
+  if (!s || s.error) applied("failed", "Not applied: the camera keeps its settings");
+  else applied("done", "Applied");
+  setTimeout(() => { if (!sending && $("applied").className === "done") applied("", "Settings apply as you change them"); }, 2500);
+}
+for (const [id, key] of Object.entries(choices))
+  $(id).addEventListener("change", () => sendControls({[key]: $(id).type === "checkbox" ? Number($(id).checked) : Number($(id).value)}));
+for (const [id, v] of Object.entries(values)) {
+  const slide = $(id + "Slide");
+  slide.oninput = () => {
+    held = id;
+    const x = Number(fromSlide(v, Number(slide.value)).toFixed(v.digits));
+    $(id).value = x;
+    sendControls({[v.key]: x * (v.scale || 1)});
+  };
+  slide.onchange = slide.onblur = () => { held = null; };
+  $(id).onchange = () => {
+    const x = Number($(id).value);
+    if (x > 0) sendControls({[v.key]: Math.max(v.min, Math.min(v.max, x)) * (v.scale || 1)});
+  };
+  $(id).onkeydown = e => { if (e.key === "Enter") $(id).blur(); };
+}
+
+// ── The commands behind the settings
+const commands = {on: localStorage.getItem("commands") === "1", last: 0};
+function commandText(id, text) {
+  if ($(id).textContent === text) return;              // keeps a selection
+  $(id).replaceChildren(...text.split(" ").flatMap((word, i) => {
+    const span = document.createElement("span");
+    span.textContent = word;
+    return i ? [" ", span] : [span];
+  }));
+}
+async function showCommands() {
+  const c = state && state.controls, host = state ? state.camera.host : "";
+  const n = (x, digits = 4) => String(Number(x.toPrecision(digits)));
+  commandText("cmdSet", !c ? "–" : `python3 client/gev.py --host ${host} set ExposureAuto=${c.exposure_auto} ` +
+    (c.exposure_auto ? `ExposureAutoTarget=${c.ae_target}` : `ExposureTime=${n(c.exposure_us, 5)} Gain=${n(c.gain)}`) +
+    ` BalanceWhiteAuto=${c.wb_auto}` + (c.wb_auto ? "" : ` BalanceRatioRed=${n(c.wb_red)} BalanceRatioBlue=${n(c.wb_blue)}`) +
+    ` HdmiMode=${c.hdmi_mode} HdmiMirror=${c.hdmi_mirror} HdmiLinear=${c.hdmi_linear} FocusAid=${c.focus_aid}`);
+  const options = !c ? [] : [
+    c.exposure_auto ? `--ae-target ${c.ae_target}` : `--exposure-us ${n(c.exposure_us, 5)} --gain ${n(c.gain)}`,
+    c.wb_auto ? "" : `--wb ${n(c.wb_red)},${n(c.wb_blue)}`,
+    ["", "--hdmi grey", "--hdmi bars"][c.hdmi_mode], c.hdmi_mirror ? "--hdmi-mirror" : "",
+    c.hdmi_linear ? "--hdmi-linear" : "", c.focus_aid ? "--focus" : ""].filter(Boolean);
+  commandText("cmdStart", !c ? "–" : `make run-camd BOARD=${host}` +
+    (c.pixel_clock_hz ? ` PIXCLK_MHZ=${Math.round(c.pixel_clock_hz / 1e6)}` : "") + ` CAMD_ARGS="${options.join(" ")}"`);
+  let log;
+  try { log = await (await fetch("/api/commands")).json(); } catch (e) { return; }
+  const newest = log.length ? log[log.length - 1].n : 0;
+  if (newest === commands.last) return;
+  commands.last = newest;
+  const list = $("cmdLog"), atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 20;
+  list.replaceChildren(...log.map(e => {
+    const li = document.createElement("li"), time = document.createElement("i"), text = document.createElement("b");
+    time.textContent = e.time;
+    text.textContent = e.text;
+    li.append(time, `  WRITEREG ${e.addr} ${e.value}  `, text, e.ok ? "" : "  refused");
+    li.classList.toggle("refused", !e.ok);
+    return li;
+  }));
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}
+function toggleCommands(on) {
+  commands.on = on;
+  localStorage.setItem("commands", on ? "1" : "0");
+  $("commands").hidden = !on;
+  $("commandsBtn").setAttribute("aria-pressed", on);
+  if (on) showCommands().then(() => { $("cmdLog").scrollTop = $("cmdLog").scrollHeight; });
+}
+$("commandsBtn").onclick = () => toggleCommands(!commands.on);
+for (const b of document.querySelectorAll("[data-copy]"))
+  b.onclick = async () => {
+    await navigator.clipboard.writeText($(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+    setTimeout(() => { b.textContent = "Copy"; }, 1500);
+  };
+
 // The camera's pipeline settings apply to RGB8 and Mono8 only.
 function pipelineControls(format) {
   const raw = Number(format) === BAYER_GR8;
@@ -1181,7 +1438,7 @@ $("railBtn").onclick = () => {
 if (localStorage.getItem("rail") === "0") $("railBtn").onclick();
 new ResizeObserver(layout).observe($("stage"));
 
-// ── Tabs: Capture and Region are sent with Apply, Display acts at once.
+// ── Tabs: Capture and Region restart the stream, Sensor and Display act at once.
 const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
 function showTab(id) {
   for (const t of tabs) {
@@ -1190,9 +1447,9 @@ function showTab(id) {
     t.tabIndex = on ? 0 : -1;
     $(t.getAttribute("aria-controls")).hidden = !on;
   }
-  const display = id === "tabDisplay";
-  $("cameraForm").hidden = display;
-  $("displayPanels").hidden = !display;
+  $("cameraForm").hidden = id !== "tabCapture" && id !== "tabRegion";
+  $("sensorPanels").hidden = id !== "tabSensor";
+  $("displayPanels").hidden = id !== "tabDisplay";
   localStorage.setItem("tab", id);
   if (id === "tabRegion") regionMap();
 }
@@ -1205,8 +1462,8 @@ document.querySelector(".tabs").onkeydown = e => {
   next.focus();
 };
 {
-  // #capture, #region or #display in the address opens that tab.
-  const named = {"#capture": "tabCapture", "#region": "tabRegion", "#display": "tabDisplay"}[location.hash];
+  // #capture, #region, #sensor or #display in the address opens that tab.
+  const named = {"#capture": "tabCapture", "#region": "tabRegion", "#sensor": "tabSensor", "#display": "tabDisplay"}[location.hash];
   const saved = localStorage.getItem("tab");
   showTab(named || (tabs.some(t => t.id === saved) ? saved : "tabCapture"));
 }
@@ -1395,12 +1652,12 @@ function histogram() {
 }
 $("histoBtn").onclick = () => { histo.on = !histo.on; localStorage.setItem("histo", histo.on ? "1" : "0"); histogram(); layout(); };
 
-// ── Keys: space starts and stops, F fits, M mirrors, S saves, C hides the controls.
+// ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, C hides the controls.
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
   const key = e.key.toLowerCase();
   const button = key === " " ? "startStop" : key === "f" ? "fitBtn" : key === "m" ? "mirrorBtn"
-               : key === "h" ? "histoBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
+               : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
   if (!button) return;
   e.preventDefault();
   $(button).click();
@@ -1420,6 +1677,7 @@ async function poll() {
 }
 
 syncSegments();
+toggleCommands(commands.on);
 histogram();
 layout();
 poll();

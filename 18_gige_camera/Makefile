@@ -11,6 +11,8 @@
 # On a board that runs the image of 11_ethernet_hps_led or a later phase:
 #   make load-fpga BOARD=<ip>     load the FPGA design
 #   make run-camd BOARD=<ip>      copy and start the camera program
+#                                 (CAMD_ARGS="--exposure-us 20000 --gain 2" for start
+#                                 values; build/host/camd --help lists them)
 #   make load-driver BOARD=<ip>   faster access to the images, before run-camd. Needs the
 #                                 kernel of the board's image, built here (KERNEL=<folder>)
 #   make sensor-test BOARD=<ip>   check the data lines of the camera
@@ -112,6 +114,8 @@ load-driver: driver
 # Pixel clock of the sensor in MHz; empty: camd takes 96, or 32 or 24 if it must
 PIXCLK_MHZ ?=
 CAMD_CLOCK  = $(if $(PIXCLK_MHZ),--pixclk-mhz $(PIXCLK_MHZ))
+# More options of camd. The viewer shows them for the settings in use.
+CAMD_ARGS  ?=
 
 # MTU of the board's network port, for large packets: 3796 is the most it can send. Empty:
 # leave it. It is set twice, because the driver of Linux 6.6 restarts the port before it
@@ -137,7 +141,7 @@ run-camd: app-cross
 	$(REQUIRE_BOARD)
 	$(SET_MTU)
 	$(SEND_CAMD)
-	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) > /tmp/camd.log 2>&1 & \
+	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) $(CAMD_ARGS) > /tmp/camd.log 2>&1 & \
 	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 60; do sleep 1; n=$$((n+1)); done; \
 	  cat /tmp/camd.log; grep -q "GVCP on UDP" /tmp/camd.log || { echo "Error: camd did not start" >&2; exit 1; }'
 

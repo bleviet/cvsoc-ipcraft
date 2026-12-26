@@ -138,6 +138,17 @@ needs the kernel that a Linux phase has built here (`make -C ../11_ethernet_hps_
 For the full frame rate the PC must accept large packets: switch on jumbo frames (4 KB or more) in the settings of its
 network adapter. `run-camd` sets up the board's side, and the clients find out by themselves how large the packets may be.
 
+Exposure time, gain and white balance are automatic. The viewer's **Sensor** tab switches to manual values, and has the settings
+of the monitor and an aid for focusing. They take effect while the stream goes on, and stay until camd is restarted. The button
+`>_` (or the key T) shows the commands behind the settings: what the viewer sent to the camera, and the command lines that do the
+same without the viewer:
+
+```bash
+python3 client/gev.py --host 192.168.1.100 get                    # all settings; "set" needs the viewer stopped
+python3 client/gev.py --host 192.168.1.100 set ExposureAuto=0 ExposureTime=20000 Gain=2
+make run-camd BOARD=192.168.1.100 CAMD_ARGS="--exposure-us 20000 --gain 2"     # values to start with
+```
+
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
 WSL cannot receive the stream of the board. There, `verify-stream` and `viewer` use the Python of Windows;

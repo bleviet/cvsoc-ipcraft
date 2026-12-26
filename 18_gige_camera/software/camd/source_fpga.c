@@ -35,6 +35,7 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -146,6 +147,8 @@ enum {
 };
 #define HDMI_ID_VALUE   0x48444D31u      /* "HDM1" */
 #define HDMI_SHOW       HDMI_PREVIEW_CTRL_SHOW_MASK
+#define HDMI_GREY       HDMI_PREVIEW_CTRL_GREY_MASK
+#define HDMI_BARS       HDMI_PREVIEW_CTRL_BARS_MASK     /* test pattern of the monitor's core */
 #define HDMI_MAP        HDMI_PREVIEW_CTRL_MAP_MASK      /* the frame through the LUT */
 #define HDMI_MIRROR     HDMI_PREVIEW_CTRL_MIRROR_MASK   /* left and right exchanged */
 #define HDMI_WIDTH      1280
@@ -163,9 +166,11 @@ enum {
 
 /* Auto exposure */
 #define AE_CELLS            4096        /* 2x2 cells sampled per frame */
-#define AE_SETTLE_FRAMES    3           /* frames until a change is fully visible */
-#define AE_EXPOSURE_MIN_US  50.0
-#define AE_GAIN_MAX         63.0        /* analog 15.75 x digital 4 */
+/* Frames until a change is fully visible, measured: the I2C transfer takes 5 ms, longer than
+ * the pause between two frames, so the sensor takes the values at the start of the frame
+ * after next. A new exposure time needs one more, because its rows are already exposing. */
+#define SETTLE_FRAMES_GAIN     2
+#define SETTLE_FRAMES_EXPOSURE 3
 
 #define SENSOR_RESET_N  CAM_FRAME_WRITER_SENSOR_CTRL_RESET_N_MASK
 #define SENSOR_XCLK     CAM_FRAME_WRITER_SENSOR_CTRL_XCLK_MASK
@@ -196,8 +201,15 @@ struct fpga {
     int       phase;                    /* PLL phase steps from where the sampling clock started */
     int       eye_ps;                   /* sampling margin found, 0: none */
     int       gamma_srgb;               /* table loaded: -1 none, 0 linear, 1 sRGB */
-    struct sensor_opts opts;
+    int       dout_slew;                /* asked for on the command line; -1: default */
+    struct sensor_controls ctl;         /* in use; only the stream thread writes it */
+    /* The same for the other threads: what a client has set and ctl does not have yet,
+     * and what the automatics have found. */
+    pthread_mutex_t shared_lock;
+    struct sensor_controls shared;
+    double    shared_focus;
     uint32_t  overflows0, bad0;         /* counters when camd started */
+    uint32_t  shutter;                  /* last exposure time written, in the sensor's unit */
     uint32_t  ae_next;                  /* FRAME_COUNT of the next frame to measure */
     int       ae_moving;                /* changed since the last "settled" log */
     uint64_t  ae_log_ns;
@@ -480,8 +492,8 @@ static struct mt9p001_mode sensor_mode(const struct fpga *f, const struct image_
         .width = img->width * db, .height = img->height * db,
         .offset_x = img->offset_x * db, .offset_y = img->offset_y * db,
         .binning = img->binning, .skip_rows = (int)img->skip_rows,
-        .frame_rate = img->frame_rate, .exposure_us = f->opts.exposure_us,
-        .gain = f->opts.gain, .wb_red = f->opts.wb_red, .wb_blue = f->opts.wb_blue,
+        .frame_rate = img->frame_rate, .exposure_us = f->ctl.exposure_us,
+        .gain = f->ctl.gain, .wb_red = f->ctl.wb_red, .wb_blue = f->ctl.wb_blue,
         .pixclk_hz = f->pixclk_hz, .hb_min = f->hb_min,
     };
 
@@ -908,7 +920,7 @@ static int sensor_start(struct fpga *f, double want_hz, uint16_t *version, int v
         int margin = 0;
 
         /* At 96 MHz slow edges leave more room: they disturb the neighbouring lines less. */
-        mt9p001_output_slew(f->opts.dout_slew >= 0 ? (unsigned)f->opts.dout_slew :
+        mt9p001_output_slew(f->dout_slew >= 0 ? (unsigned)f->dout_slew :
                             hz > 90e6 ? MT9P001_DOUT_SLEW_96MHZ : MT9P001_DOUT_SLEW_DEFAULT,
                             MT9P001_PIXCLK_SLEW_DEFAULT);
         /* Now and then the sensor sends malformed frames after its clock
@@ -965,8 +977,8 @@ static void isp_load_matrix(struct fpga *f, int on)
  */
 static void isp_set_gains(struct fpga *f, const struct mt9p001_regs *r)
 {
-    double want[3] = { f->opts.gain * f->opts.wb_red, f->opts.gain,
-                       f->opts.gain * f->opts.wb_blue };
+    double want[3] = { f->ctl.gain * f->ctl.wb_red, f->ctl.gain,
+                       f->ctl.gain * f->ctl.wb_blue };
     double got[3] = { mt9p001_gain_value(r->gain_red), mt9p001_gain_value(r->gain_green),
                       mt9p001_gain_value(r->gain_blue) };
     double ratio[3], min = 1e9;
@@ -1171,9 +1183,17 @@ static int start_writer(struct fpga *f, const struct image_cfg *img)
     f->applied = *img;
     f->running = 1;
     f->last_count = 0;
-    f->ae_next = AE_SETTLE_FRAMES;                    /* FRAME_COUNT restarts at 0 */
-    f->ae_moving = f->opts.auto_exposure || f->opts.auto_wb;   /* until measured */
+    f->ae_next = SETTLE_FRAMES_EXPOSURE;              /* FRAME_COUNT restarts at 0 */
+    f->shutter = 0;                                   /* not known here */
+    f->ae_moving = f->ctl.auto_exposure || f->ctl.auto_wb;   /* until measured */
     return 0;
+}
+
+static void focus_publish(struct fpga *f, double v)
+{
+    pthread_mutex_lock(&f->shared_lock);
+    f->shared_focus = v;
+    pthread_mutex_unlock(&f->shared_lock);
 }
 
 /* camd --focus: log the focus measure of the latest sensor frame once a
@@ -1189,19 +1209,123 @@ static void focus_run(struct frame_source *src)
 
     if (f->ae_moving)
         f->focus_best = 0.0;
-    if (!f->opts.focus || f->ae_moving || !f->running ||
+    if (!f->ctl.focus || f->ae_moving || !f->running ||
         img->pixel_format == PFNC_RGB8 ||             /* one byte per pixel only */
-        img->test_pattern != TEST_PATTERN_OFF || f->csr[CSR_FRAME_COUNT] == 0 ||
-        now_ns() - f->focus_ns < 1000000000ull)
+        img->test_pattern != TEST_PATTERN_OFF) {
+        focus_publish(f, 0.0);
+        return;
+    }
+    if (f->csr[CSR_FRAME_COUNT] == 0 || now_ns() - f->focus_ns < 1000000000ull)
         return;
     f->focus_ns = now_ns();
     frame = f->fb + (size_t)((f->csr[CSR_STATUS] >> 8) & 0xF) * f->stride;
     fpga_prepare(src, frame, cam_payload_size(img));
     v = ae_focus(frame, img->width, img->height, AE_CELLS);
+    focus_publish(f, v);
     if (v > f->focus_best)
         f->focus_best = v;
     fprintf(stderr, "camd: focus %6.2f  (best %6.2f)%s\n", v, f->focus_best,
             v >= f->focus_best * 0.97 ? "  <-- at best" : "");
+}
+
+/* Exposure time, gain and white balance to the sensor and the pipeline, while it runs. */
+static void write_exposure(struct fpga *f)
+{
+    struct mt9p001_mode m = sensor_mode(f, &f->applied);
+    struct mt9p001_regs r;
+    uint32_t shutter;
+
+    mt9p001_compute(&m, &r);
+    if (mt9p001_set_exposure(&f->i2c, &r) < 0)
+        fprintf(stderr, "camd: sensor did not acknowledge the exposure\n");
+    isp_set_gains(f, &r);
+    shutter = (uint32_t)r.shutter_upper << 16 | r.shutter_lower;
+    f->ae_next = f->csr[CSR_FRAME_COUNT] +
+                 (shutter == f->shutter ? SETTLE_FRAMES_GAIN : SETTLE_FRAMES_EXPOSURE);
+    f->shutter = shutter;
+}
+
+static void hdmi_control(struct fpga *f)
+{
+    static const uint32_t mode[] = {
+        [HDMI_MODE_COLOR] = 0, [HDMI_MODE_GREY] = HDMI_GREY, [HDMI_MODE_BARS] = HDMI_BARS,
+    };
+
+    if (f->hdmi)
+        f->csr[HDMI_CTRL] = HDMI_SHOW | mode[f->ctl.hdmi_mode] |
+                            (f->ctl.hdmi_linear ? 0 : HDMI_MAP) |
+                            (f->ctl.hdmi_mirror ? HDMI_MIRROR : 0);
+}
+
+/* Show the other threads what the automatics have found. */
+static void controls_publish(struct fpga *f)
+{
+    pthread_mutex_lock(&f->shared_lock);
+    if (f->shared.auto_exposure) {
+        f->shared.exposure_us = f->ctl.exposure_us;
+        f->shared.gain = f->ctl.gain;
+    }
+    if (f->shared.auto_wb) {
+        f->shared.wb_red = f->ctl.wb_red;
+        f->shared.wb_blue = f->ctl.wb_blue;
+    }
+    pthread_mutex_unlock(&f->shared_lock);
+}
+
+/* Take over what a client has set since the last frame. */
+static void controls_take(struct fpga *f)
+{
+    struct sensor_controls old = f->ctl, new;
+
+    pthread_mutex_lock(&f->shared_lock);
+    new = f->shared;
+    pthread_mutex_unlock(&f->shared_lock);
+    f->ctl = new;
+
+    if (new.hdmi_mode != old.hdmi_mode || new.hdmi_linear != old.hdmi_linear ||
+        new.hdmi_mirror != old.hdmi_mirror)
+        hdmi_control(f);
+    if (new.auto_exposure != old.auto_exposure || new.auto_wb != old.auto_wb ||
+        new.ae_target != old.ae_target)
+        f->ae_moving = new.auto_exposure || new.auto_wb;
+    if (new.focus != old.focus)
+        f->focus_best = 0.0;
+    /* Otherwise start_writer sets them. */
+    if ((new.exposure_us != old.exposure_us || new.gain != old.gain ||
+         new.wb_red != old.wb_red || new.wb_blue != old.wb_blue) &&
+        f->running && f->applied.test_pattern == TEST_PATTERN_OFF) {
+        write_exposure(f);
+        f->focus_best = 0.0;                          /* the noise counts in it */
+    }
+}
+
+static void fpga_get_controls(struct frame_source *src, const struct image_cfg *img,
+                              struct sensor_controls *ctl, struct sensor_info *info)
+{
+    struct fpga *f = src->priv;
+    struct mt9p001_mode m;
+    struct mt9p001_regs r;
+
+    pthread_mutex_lock(&f->shared_lock);
+    *ctl = f->shared;
+    info->focus = f->shared_focus;
+    pthread_mutex_unlock(&f->shared_lock);
+    if (!f->sensor)
+        return;
+    m = sensor_mode(f, img);
+    m.exposure_us = 1e9;                              /* cut at the frame time */
+    mt9p001_compute(&m, &r);
+    info->exposure_max_us = r.exposure_us;
+    info->pixclk_hz = f->pixclk_hz;
+}
+
+static void fpga_set_controls(struct frame_source *src, const struct sensor_controls *ctl)
+{
+    struct fpga *f = src->priv;
+
+    pthread_mutex_lock(&f->shared_lock);
+    f->shared = *ctl;
+    pthread_mutex_unlock(&f->shared_lock);
 }
 
 /* Auto exposure and white balance: take the pipeline's statistics of the
@@ -1212,7 +1336,7 @@ static void focus_run(struct frame_source *src)
 static void ae_run(struct fpga *f)
 {
     const struct image_cfg *img = &f->applied;
-    struct ae_setting set = { f->opts.exposure_us, f->opts.gain };
+    struct ae_setting set = { f->ctl.exposure_us, f->ctl.gain };
     struct mt9p001_mode m;
     struct mt9p001_regs r;
     struct ae_limits l;
@@ -1220,7 +1344,7 @@ static void ae_run(struct fpga *f)
     uint32_t count;
     int changed;
 
-    if (!(f->opts.auto_exposure || f->opts.auto_wb) || !f->running ||
+    if (!(f->ctl.auto_exposure || f->ctl.auto_wb) || !f->running ||
         img->test_pattern != TEST_PATTERN_OFF)
         return;
     count = f->csr[CSR_FRAME_COUNT];
@@ -1234,24 +1358,20 @@ static void ae_run(struct fpga *f)
     m.exposure_us = 1e9;
     mt9p001_compute(&m, &r);
     l = (struct ae_limits){
-        .exposure_min_us = AE_EXPOSURE_MIN_US, .exposure_max_us = r.exposure_us,
-        .gain_min = 1.0, .gain_max = AE_GAIN_MAX, .target = f->opts.ae_target,
+        .exposure_min_us = EXPOSURE_TIME_MIN, .exposure_max_us = r.exposure_us,
+        .gain_min = GAIN_MIN, .gain_max = GAIN_MAX, .target = f->ctl.ae_target,
     };
     if (set.exposure_us > l.exposure_max_us)
         set.exposure_us = l.exposure_max_us;          /* frame rate went up */
 
-    changed = f->opts.auto_exposure && ae_step(&l, &s, &set);
-    if (f->opts.auto_wb)
-        changed |= awb_step(&s, &f->opts.wb_red, &f->opts.wb_blue);
+    changed = f->ctl.auto_exposure && ae_step(&l, &s, &set);
+    if (f->ctl.auto_wb)
+        changed |= awb_step(&s, &f->ctl.wb_red, &f->ctl.wb_blue);
     if (changed) {
-        f->opts.exposure_us = set.exposure_us;
-        f->opts.gain = set.gain;
-        m = sensor_mode(f, img);
-        mt9p001_compute(&m, &r);
-        if (mt9p001_set_exposure(&f->i2c, &r) < 0)
-            fprintf(stderr, "camd: sensor did not acknowledge the exposure\n");
-        isp_set_gains(f, &r);
-        f->ae_next = count + AE_SETTLE_FRAMES;
+        f->ctl.exposure_us = set.exposure_us;
+        f->ctl.gain = set.gain;
+        write_exposure(f);
+        controls_publish(f);
     } else {
         f->ae_next = count + 1;
     }
@@ -1260,7 +1380,7 @@ static void ae_run(struct fpga *f)
         fprintf(stderr, "camd: AE %s: mean %.0f (target %.0f, %.1f %% clipped), "
                 "exposure %.0f us, gain %.2f, WB R %.2f B %.2f (G %.0f R %.0f B %.0f)\n",
                 changed ? "adjusting" : "settled", s.mean, l.target, 100.0 * s.clipped,
-                f->opts.exposure_us, f->opts.gain, f->opts.wb_red, f->opts.wb_blue,
+                f->ctl.exposure_us, f->ctl.gain, f->ctl.wb_red, f->ctl.wb_blue,
                 s.green, s.red, s.blue);
         f->ae_log_ns = now_ns();
     }
@@ -1275,6 +1395,7 @@ static const uint8_t *fpga_next(struct frame_source *src, const struct image_cfg
     uint32_t count, status;
 
     (void)n;
+    controls_take(f);
     if (!f->running || !same_cfg(&f->applied, img)) {
         if (start_writer(f, img) < 0) {
             sleep_ms(500);                            /* don't spin on the error */
@@ -1315,11 +1436,13 @@ static void fpga_preview(struct frame_source *src, const struct image_cfg *img)
     struct fpga *f = src->priv;
     struct image_cfg p = *img;
 
+    controls_take(f);
+
     /* The monitor gets the image pipeline's output (demosaic, white balance,
      * color matrix, gamma) whatever format the next client will ask for.
      * Not for --hdmi grey and --focus, which want the sensor's own values,
      * and not for test patterns, which do not pass through the pipeline. */
-    if (f->opts.hdmi_mode == 0 && !f->opts.focus && p.test_pattern == TEST_PATTERN_OFF)
+    if (f->ctl.hdmi_mode == HDMI_MODE_COLOR && !f->ctl.focus && p.test_pattern == TEST_PATTERN_OFF)
         p.pixel_format = PFNC_RGB8;
     if (!f->running || !same_cfg(&f->applied, &p))
         start_writer(f, &p);
@@ -1431,7 +1554,9 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
 
     f->sensor_width = sensor_width;
     f->sensor_height = sensor_height;
-    f->opts = *opts;
+    f->dout_slew = opts->dout_slew;
+    f->ctl = f->shared = opts->controls;
+    pthread_mutex_init(&f->shared_lock, NULL);
     f->hb_min = MT9P001_HBMIN_DEFAULT;
     f->pixclk_hz = 24e6;
     if (sensor_start(f, opts->pixclk_hz, &version, 0) == 0) {
@@ -1452,9 +1577,7 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         f->csr[HDMI_I2C] = 0;
         i2c_recover(&f->hdmi_i2c);
         hdmi_load_lut(f->csr);
-        f->csr[HDMI_CTRL] = HDMI_SHOW | (uint32_t)opts->hdmi_mode |
-                            (opts->hdmi_linear ? 0 : HDMI_MAP) |
-                            (opts->hdmi_mirror ? HDMI_MIRROR : 0);
+        hdmi_control(f);
         if (adv7513_init(&f->hdmi_i2c) < 0)
             fprintf(stderr, "camd: ADV7513 does not answer on I2C\n");
         else
@@ -1465,6 +1588,7 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         .name = "fpga", .paced = 0, .next = fpga_next, .preview = fpga_preview,
         .poll = fpga_poll, .prepare = fpga_prepare,
         .max_frame_rate = fpga_max_frame_rate, .counters = fpga_counters,
+        .get_controls = fpga_get_controls, .set_controls = fpga_set_controls,
         .close = fpga_close, .has_sensor = f->sensor, .rgb_needs_sensor = 1, .priv = f,
     };
     fprintf(stderr, "camd: FPGA source, %u MB of frame buffers at 0x%08x, %s\n",
@@ -1512,8 +1636,9 @@ int source_fpga_sensor_test(double pixclk_hz, int dout_slew)
         return 2;
     f.csr = csr;
     f.hb_min = MT9P001_HBMIN_DEFAULT;
-    f.opts = (struct sensor_opts){ .exposure_us = 1000, .gain = 1.0, .wb_red = 1.0,
-                                   .wb_blue = 1.0, .dout_slew = dout_slew };
+    f.dout_slew = dout_slew;
+    f.ctl = (struct sensor_controls){ .exposure_us = 1000, .gain = 1.0, .wb_red = 1.0,
+                                      .wb_blue = 1.0 };
     if (sensor_start(&f, pixclk_hz, &version, 1) < 0) {
         fprintf(stderr, "sensor-test: no MT9P001 on I2C (SCLK/SDATA, RESETn, XCLKIN)\n");
         return 1;

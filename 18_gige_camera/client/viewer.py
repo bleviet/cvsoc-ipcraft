@@ -8,13 +8,14 @@ It needs only Python 3.8+ (no packages), so it also runs on Windows:
   python3 client/viewer.py --host 127.0.0.1 --port 39561   # camd --sim -p 39561
 
 The script receives the GVSP stream and serves the latest raw frame to the
-page (viewer.html) on 127.0.0.1; the page demosaics and draws it. ROI, frame
-rate, test pattern and pixel format are set from the page.
+page (viewer.html) on 127.0.0.1; the page demosaics and draws it. The settings
+of the camera are on the page too, and the commands that they send.
 
 The PC must have an address in the camera's subnet. Stop with Ctrl+C.
 """
 
 import argparse
+import collections
 import json
 import pathlib
 import signal
@@ -34,6 +35,58 @@ WIDTH_INC, WIDTH_MIN, HEIGHT_INC, HEIGHT_MIN = 8, 64, 2, 2   # camera.h
 CONFIG_KEYS = ("width", "height", "offset_x", "offset_y", "pixel_format", "test_pattern",
                "binning", "skip_rows", "digital_binning", "color_correction", "gamma_srgb",
                "noise_reduction")
+# Settings that take effect without a restart of the stream: key -> GenICam feature, limits.
+# The automatics come first: a value can only be set when its automatic is off.
+CONTROLS = {
+    "exposure_auto": ("ExposureAuto", 0, 1), "wb_auto": ("BalanceWhiteAuto", 0, 1),
+    "ae_target": ("ExposureAutoTarget", 20, 230),
+    "exposure_us": ("ExposureTime", 50, None),             # None: the frame time
+    "gain": ("Gain", 1, 63),
+    "wb_red": ("BalanceRatioRed", 0.25, 4), "wb_blue": ("BalanceRatioBlue", 0.25, 4),
+    "hdmi_mode": ("HdmiMode", 0, 2), "hdmi_linear": ("HdmiLinear", 0, 1),
+    "hdmi_mirror": ("HdmiMirror", 0, 1), "focus_aid": ("FocusAid", 0, 1),
+}
+CONTROL_INFO = dict(exposure_max_us="EXPOSURE_TIME_MAX", focus="FOCUS_MEASURE",
+                    pixel_clock_hz="SENSOR_PIXEL_CLOCK")
+LOG_LENGTH = 200
+
+
+def as_float(bits):
+    return struct.unpack(">f", struct.pack(">I", bits))[0]
+
+
+class LoggedGvcp(gev.Gvcp):
+    """Remembers the register writes, to show them on the page."""
+    NAMES = {gev.BS_CCP: "Control", gev.BS_HEARTBEAT: "GevHeartbeatTimeout",
+             gev.BS_SCP0: "GevSCPHostPort", gev.BS_SCPS0: "GevSCPSPacketSize",
+             gev.BS_SCDA0: "GevSCDA",
+             gev.REG["ACQ_START"]: "AcquisitionStart", gev.REG["ACQ_STOP"]: "AcquisitionStop"}
+    FEATURES = {gev.REG[reg]: (name, kind, unit)
+                for name, (reg, kind, unit) in gev.FEATURES.items()}
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.log = collections.deque(maxlen=LOG_LENGTH)
+        self.count = 0
+
+    def write_reg(self, addr, value):
+        value &= 0xFFFFFFFF
+        name, kind, unit = self.FEATURES.get(addr, (self.NAMES.get(addr, ""), int, ""))
+        shown = f"{as_float(value) if kind is float else value:.6g}"
+        if addr == gev.BS_SCDA0:
+            shown = socket.inet_ntoa(struct.pack(">I", value))
+        elif addr == gev.BS_SCPS0:
+            shown = f"{value & gev.SCPS_SIZE}" + (", test packet" if value & gev.SCPS_FIRE else "")
+        elif kind is int:
+            shown = str(value)
+        self.count += 1
+        entry = dict(n=self.count, time=time.strftime("%H:%M:%S"), addr=f"0x{addr:08X}",
+                     value=f"0x{value:08X}", text=f"{name} = {shown} {unit}".strip(), ok=False)
+        try:
+            super().write_reg(addr, value)
+            entry["ok"] = True
+        finally:
+            self.log.append(entry)             # only now: the page reads it once
 
 
 class Camera:
@@ -44,7 +97,7 @@ class Camera:
         self.wanted_size = packet_size         # None: find it
         self.packet_size = None                # not found yet
         self.lock = threading.RLock()          # GVCP exchanges and configuration
-        self.gvcp = gev.Gvcp(host, port)
+        self.gvcp = LoggedGvcp(host, port)
         self.info = self.gvcp.discover()
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         probe.connect((host, port))
@@ -58,6 +111,7 @@ class Camera:
         self.online = True
         self.error = ""
         self.config = {}
+        self.controls = None                   # None: this camera has none
         self.device = dict(frames_sent=0, overflows=0, bad_frames=0)
 
         self.frame_cond = threading.Condition()
@@ -109,6 +163,35 @@ class Camera:
                 pixel_format=v["PIXEL_FORMAT"], test_pattern=v["TEST_PATTERN"],
                 fps=round(self.gvcp.read_float(reg["FRAME_RATE"]), 3),
                 fps_max=round(self.gvcp.read_float(reg["FRAME_RATE_MAX"]), 3))
+            self.read_controls()
+
+    def read_controls(self):
+        """The automatics change some of them all the time."""
+        features = [gev.FEATURES[f] for f, _, _ in CONTROLS.values()] + \
+                   [(r, float, "") for r in CONTROL_INFO.values()]
+        try:
+            with self.lock:
+                values = self.gvcp.read_regs(*(gev.REG[reg] for reg, _, _ in features))
+        except gev.GevError as e:
+            if e.status != gev.INVALID_ADDRESS:
+                raise
+            self.controls = None               # camd from before these registers
+            return
+        self.controls = {key: as_float(v) if kind is float else v for key, v, (_, kind, _)
+                         in zip([*CONTROLS, *CONTROL_INFO], values, features)}
+
+    def set_controls(self, new):
+        """Settings of the sensor and the monitor, while the stream goes on."""
+        with self.lock:
+            try:
+                for key, (feature, low, high) in CONTROLS.items():
+                    if new.get(key) is None:
+                        continue
+                    if high is None:
+                        high = self.gvcp.read_float(gev.REG["EXPOSURE_TIME_MAX"])
+                    self.gvcp.set(feature, max(low, min(float(new[key]), high)))
+            finally:
+                self.read_controls()
 
     def start(self):
         with self.lock:
@@ -198,6 +281,8 @@ class Camera:
                     ccp, sent, overflows, bad = self.gvcp.read_regs(
                         gev.BS_CCP, reg["FRAMES_SENT"], reg["CAPTURE_OVERFLOWS"],
                         reg["CAPTURE_BAD_FRAMES"])
+                    if self.controls:
+                        self.read_controls()
                     self.device = dict(frames_sent=sent, overflows=overflows, bad_frames=bad)
                     if not ccp & (gev.CCP_CONTROL | 1):          # the camera dropped us
                         self.gvcp.take_control()
@@ -298,7 +383,7 @@ class Camera:
                      "or update camd on the board (make run-camd).")
         return dict(camera=dict(self.info, host=self.host, local_ip=self.local_ip),
                     online=self.online, streaming=self.want_stream, hint=hint,
-                    config=self.config, stats=dict(self.stats, fps=round(fps, 2),
+                    config=self.config, controls=self.controls, stats=dict(self.stats, fps=round(fps, 2),
                                                     packet_size=self.chunk + GVSP_OVERHEAD, **self.device))
 
 
@@ -338,6 +423,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/state":
             self.reply_json(self.cam.state())
+        elif path == "/api/commands":
+            self.reply_json(list(self.cam.gvcp.log))
         elif path == "/frame":
             try:
                 after = int(dict(q.split("=", 1) for q in query.split("&") if "=" in q)
@@ -368,18 +455,27 @@ class Handler(BaseHTTPRequestHandler):
                 cam.stop()
             elif self.path == "/api/config":
                 cam.configure(body)
+            elif self.path == "/api/controls":
+                cam.set_controls(body)
             else:
                 self.reply_json(dict(error="not found"), 404)
                 return
             self.reply_json(cam.state())
         except gev.GevError as e:
             names = {gev.INVALID_PARAMETER: "the camera rejected a value",
+                     gev.WRITE_PROTECT: "the automatic sets this value",
                      gev.BUSY: "the camera is busy", gev.ACCESS_DENIED: "access denied"}
             self.reply_json(dict(cam.state(), error=names.get(e.status, str(e))), 400)
         except (TimeoutError, OSError):
             self.reply_json(dict(cam.state(), error="the camera does not answer"), 504)
         except (ValueError, TypeError, AttributeError) as e:
             self.reply_json(dict(cam.state(), error=f"bad request: {e}"), 400)
+
+
+class Server(ThreadingHTTPServer):
+    # On Windows this option lets a second viewer open the same port, and the browser
+    # then reaches either of them. Elsewhere it only allows a quick restart.
+    allow_reuse_address = sys.platform != "win32"
 
 
 def find_camera(port):
@@ -422,10 +518,11 @@ def main():
 
     Handler.cam = cam
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.http_port), Handler)
+        server = Server(("127.0.0.1", args.http_port), Handler)
     except OSError as e:
         cam.close()
-        sys.exit(f"Cannot serve on port {args.http_port} ({e}); try --http-port.")
+        sys.exit(f"Cannot serve on port {args.http_port} ({e}). Is another viewer running? "
+                 "Stop it, or try --http-port.")
     server.daemon_threads = True
     url = f"http://127.0.0.1:{args.http_port}/"
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))

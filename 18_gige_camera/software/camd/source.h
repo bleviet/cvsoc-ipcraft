@@ -42,28 +42,23 @@ struct frame_source {
     /* Optional: sensor frames lost to FIFO overflows and dropped for a size
      * mismatch, since camd started. */
     void (*counters)(struct frame_source *src, uint32_t *overflows, uint32_t *bad_frames);
+    /* Optional, both or none: the settings as they are now, and new ones, which take
+     * effect with one of the next frames. Called under the camera lock. */
+    void (*get_controls)(struct frame_source *src, const struct image_cfg *img,
+                         struct sensor_controls *ctl, struct sensor_info *info);
+    void (*set_controls)(struct frame_source *src, const struct sensor_controls *ctl);
     void (*close)(struct frame_source *src);
     int has_sensor;                     /* TestPattern Off shows a real image */
     int rgb_needs_sensor;               /* no RGB8 test patterns */
     void *priv;
 };
 
-/* Sensor settings from the command line until M3 makes them GenICam
- * features. With auto_exposure, exposure_us and gain are only the start
- * values (see ae.h). */
+/* Options of camd's command line. The controls are the start values: a client can change
+ * them later. */
 struct sensor_opts {
     double pixclk_hz;                   /* sensor pixel clock; 0: the default */
     int    dout_slew;                   /* sensor DOUT slew rate 0..7; -1: default */
-    double exposure_us;
-    double gain;
-    int    auto_exposure;
-    double ae_target;                   /* desired 8-bit frame mean */
-    int    auto_wb;
-    double wb_red, wb_blue;             /* red, blue gain / green gain */
-    int    focus;                       /* log a focus measure once a second */
-    unsigned hdmi_mode;                 /* hdmi_preview CTRL bits: 2 grey, 4 bars */
-    int    hdmi_linear;                 /* no display curve (raw linear values) */
-    int    hdmi_mirror;                 /* left and right exchanged on the monitor */
+    struct sensor_controls controls;
 };
 
 struct frame_source *source_sim_open(uint32_t sensor_width, uint32_t sensor_height);
