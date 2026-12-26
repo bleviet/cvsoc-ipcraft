@@ -1,6 +1,9 @@
 # Everything that a phase builds
 build/
 
+# Private keys that sign updates (common/make/firmware_update.mk)
+.keys/
+
 # Python environment and simulator output of ip/
 .venv/
 ip/.sim/

@@ -109,6 +109,29 @@ Quartus needs to read them.
 tree, the module that loads the FPGA. Each Linux phase has a second, small tree with its programs. The
 sources and downloads of Buildroot are in `.buildroot/` and shared by all phases.
 
+## Updates in the field
+
+`common/software/firmware_update/` updates an FPGA design together with its program. It does not know what
+it updates:
+
+```text
+ PC      pack.py             signs a package (common/make/firmware_update.mk)
+           │
+ board   16: HTTP            18: local socket             front ends: how a package arrives
+           └────────┬──────────────┘
+         slots.py                                         two slots, commit, rollback, start of the board
+           ├── bundle.py, signature.py                    is a package or a slot genuine and complete?
+           └── Product                                    stop, load the FPGA, start, check
+                 ├── LedProduct      16_field_update/daemon/ota_daemon.py
+                 └── CameraProduct   18_gige_camera/software/update/camera_update.py
+```
+
+A new way to send updates is a new front end, a new device is a new `Product`. Neither can go around the
+signature, because only `SlotManager.apply()` writes to a slot.
+
+The signature check is in Python, because the images have no OpenSSL. It compares the whole block with the
+expected one and does not parse it, which is where such code usually fails.
+
 ## Which phase needs which
 
 | Phase | FPGA design of | Also needs |
