@@ -47,6 +47,9 @@ struct frame_source {
     void (*get_controls)(struct frame_source *src, const struct image_cfg *img,
                          struct sensor_controls *ctl, struct sensor_info *info);
     void (*set_controls)(struct frame_source *src, const struct sensor_controls *ctl);
+    /* Optional: the register of an FPGA core at `offset` (qsys/system.tcl), a multiple of 4.
+     * Returns 0, or -1 if no core is there. Cheap, any thread. */
+    int (*read_fpga)(struct frame_source *src, uint32_t offset, uint32_t *value);
     void (*close)(struct frame_source *src);
     int has_sensor;                     /* TestPattern Off shows a real image */
     int rgb_needs_sensor;               /* no RGB8 test patterns */

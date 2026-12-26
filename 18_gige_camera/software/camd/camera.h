@@ -63,7 +63,14 @@
 #define REG_FOCUS_AID           0x00010094  /* 1: measure the sharpness once a second */
 #define REG_FOCUS_MEASURE       0x00010098  /* RO float, 0: none (RGB8, exposure moving) */
 #define REG_SENSOR_PIXEL_CLOCK  0x0001009C  /* RO float, Hz; 0: no sensor */
-#define REG_LAST                REG_SENSOR_PIXEL_CLOCK
+#define REG_FPGA_AVAILABLE      0x000100A0  /* RO, 1: there are registers at FPGA_ADDR */
+#define REG_LAST                REG_FPGA_AVAILABLE
+
+/* The registers of the FPGA cores, read-only: writing them would go around the limits of
+ * the settings above. The offset is that of qsys/system.tcl; IPCraft describes them
+ * (ip/<core>/sw/<core>_genicam.xml). */
+#define FPGA_ADDR               0x00020000
+#define FPGA_SIZE               0x00010000
 
 #define EXPOSURE_TIME_MIN  50.0             /* us */
 #define GAIN_MIN           1.0

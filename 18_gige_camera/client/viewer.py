@@ -27,6 +27,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import genicam
 import gev
 
 PAGE = pathlib.Path(__file__).resolve().parent / "viewer.html"
@@ -112,6 +113,7 @@ class Camera:
         self.error = ""
         self.config = {}
         self.controls = None                   # None: this camera has none
+        self.cores = None                      # its FPGA cores; None: not asked yet
         self.device = dict(frames_sent=0, overflows=0, bad_frames=0)
 
         self.frame_cond = threading.Condition()
@@ -192,6 +194,13 @@ class Camera:
                     self.gvcp.set(feature, max(low, min(float(new[key]), high)))
             finally:
                 self.read_controls()
+
+    def registers(self):
+        """The FPGA cores with the values of their registers; [] if the camera shows none."""
+        with self.lock:
+            if self.cores is None:
+                self.cores = self.gvcp.fpga_cores()
+            return genicam.with_values(self.gvcp, self.cores)
 
     def start(self):
         with self.lock:
@@ -288,6 +297,7 @@ class Camera:
                         self.gvcp.take_control()
                         self.read_config()
                         self.packet_size = None              # its MTU may be another one
+                        self.cores = None                    # and its program
                         if self.want_stream:
                             self.start()
                     elif self.want_stream:
@@ -425,6 +435,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply_json(self.cam.state())
         elif path == "/api/commands":
             self.reply_json(list(self.cam.gvcp.log))
+        elif path == "/api/registers":
+            try:
+                self.reply_json(self.cam.registers())
+            except (gev.GevError, OSError):            # a timeout is an OSError, too
+                self.reply_json(dict(error="the camera does not answer"), 504)
         elif path == "/frame":
             try:
                 after = int(dict(q.split("=", 1) for q in query.split("&") if "=" in q)

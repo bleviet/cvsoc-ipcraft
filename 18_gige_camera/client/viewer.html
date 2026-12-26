@@ -54,7 +54,7 @@
 
   /* ── Header */
   header {
-    grid-column: 1 / 3; display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 10px 16px;
     background: var(--nav-bg); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line);
     position: relative; z-index: 3;
   }
@@ -196,6 +196,37 @@
               background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
   .cmd code span { white-space: nowrap; }                /* lines break between words only */
   .cmd button { padding: 4px 10px; font-size: 12.5px; }
+
+  /* The registers of the FPGA cores: right of the image, closed at first */
+  body.registers-open { grid-template-columns: var(--rail) minmax(0, 1fr) 400px; }
+  body.registers-open.rail-closed { grid-template-columns: 0 minmax(0, 1fr) 400px; }
+  #registers { grid-column: 3; grid-row: 2 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+               border-left: 1px solid var(--line); background: var(--bg-card); }
+  #registers[hidden] { display: none; }
+  .regTop { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+  .regTop h2 { margin: 0; font: 700 1rem/1.3 var(--display); letter-spacing: -0.02em; }
+  .regTop p { margin: 2px 0 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .regTop input { width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  #regList { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; padding: 0 16px 16px; }
+  #regList h3 { position: sticky; top: 0; z-index: 1; margin: 0 -16px; padding: 11px 16px 7px; background: var(--bg-card);
+                font: 700 13px var(--body); }
+  .reg { border-top: 1px solid var(--line); }
+  .reg[hidden], #regList section[hidden] { display: none; }
+  .reg summary { display: grid; grid-template-columns: 5.4ch minmax(0, 1fr) auto; gap: 10px; padding: 5px 0; cursor: pointer;
+                 list-style: none; font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .reg summary::-webkit-details-marker { display: none; }
+  .reg summary i { font-style: normal; color: var(--muted); }
+  .reg summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reg summary:hover span { color: var(--accent); }
+  .reg b { font-weight: 500; transition: color 1.2s; }
+  .reg b.changed { color: var(--accent); transition: none; }
+  .reg p { margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .reg dl { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--line); font-size: 12px; line-height: 1.45; }
+  .reg dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 2px 0; }
+  .reg dt i { font-style: normal; color: var(--muted); margin-left: 6px; }
+  .reg dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .reg dd.text { grid-column: 1 / 3; color: var(--muted); }
+  #regNote { padding: 14px 0; color: var(--muted); }
 
   /* The region, to scale */
   #regionMap { --map: 128px; --ar: 1.333; position: relative; width: 100%; max-width: calc(var(--map) * var(--ar));
@@ -340,6 +371,8 @@
     main { grid-row: 2; }
     #commands { grid-column: 1; grid-template-columns: minmax(0, 1fr); } #commands .cmdCol + .cmdCol { display: none; }
     #strip { grid-column: 1; grid-row: 4; }
+    body.registers-open, body.registers-open.rail-closed { grid-template-columns: minmax(0, 1fr); }
+    #registers { grid-column: 1; grid-row: 2; z-index: 2; }
     aside { grid-row: 5; border-right: 0; border-top: 1px solid var(--line); }
     body.rail-closed { grid-template-columns: minmax(0, 1fr); }
     body.rail-closed aside { display: none; }
@@ -564,7 +597,7 @@
         <input id="brightness" type="range" min="-1" max="3" step="0.1" value="0">
       </div>
       <label class="switch"><span>Display curve (sRGB)</span><input id="curve" type="checkbox" checked></label>
-      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>T</kbd> commands · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
+      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>T</kbd> commands · <kbd>R</kbd> registers · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
     </div>
   </div>
 
@@ -598,6 +631,9 @@
       <button id="commandsBtn" class="icon" aria-pressed="false" aria-controls="commands" aria-label="Commands behind the settings (T)" title="Commands behind the settings (T)">
         <svg viewBox="0 0 24 24"><path d="M4.5 7 9.5 12l-5 5M12.5 17.5h7"/></svg>
       </button>
+      <button id="registersBtn" class="icon" aria-pressed="false" aria-controls="registers" aria-label="Registers of the FPGA (R)" title="Registers of the FPGA (R)">
+        <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/></svg>
+      </button>
       <button id="mirrorBtn" class="icon" aria-pressed="false" aria-label="Mirror left and right, for a camera that faces you (M)" title="Mirror: left and right exchanged, for a camera that faces you. Saved images and coordinates stay the camera's. (M)">
         <svg viewBox="0 0 24 24"><path d="M12 3v18M8.5 7 4 12l4.5 5zM15.5 7 20 12l-4.5 5z"/></svg>
       </button>
@@ -619,6 +655,15 @@
     <h2>The same as start values of the camera program</h2>
     <div class="cmd"><code id="cmdStart"></code><button type="button" data-copy="cmdStart">Copy</button></div>
   </div>
+</section>
+
+<section id="registers" aria-label="Registers of the FPGA" hidden>
+  <div class="regTop">
+    <h2>FPGA registers</h2>
+    <p>Read-only, read once a second. Open a register for its fields.</p>
+    <input type="search" id="regFilter" placeholder="Filter, e.g. gain or cap_" aria-label="Filter the registers">
+  </div>
+  <div id="regList" tabindex="0"><p id="regNote">Reading the camera's description</p></div>
 </section>
 
 <footer id="strip" aria-label="Stream statistics">
@@ -1103,6 +1148,7 @@ function show(s) {
   if (!formLoaded) { loadForm(c); formLoaded = true; }
   loadControls(s.controls);
   if (commands.on) showCommands();
+  if (registers.on) showRegisters();
 }
 
 function loadForm(c) {
@@ -1356,6 +1402,97 @@ function toggleCommands(on) {
   if (on) showCommands().then(() => { $("cmdLog").scrollTop = $("cmdLog").scrollHeight; });
 }
 $("commandsBtn").onclick = () => toggleCommands(!commands.on);
+
+// ── The registers of the FPGA cores, as the description of the camera lists them
+const registers = {on: localStorage.getItem("registers") === "1", busy: false, shape: "", shown: new Map()};
+const hex = (n, digits) => "0x" + n.toString(16).toUpperCase().padStart(digits, "0");
+function element(tag, text, ...children) {
+  const e = document.createElement(tag);
+  e.append(...(text === "" ? [] : [text]), ...children);
+  return e;
+}
+function buildRegisters(cores) {
+  registers.shown.clear();
+  const value = (key, tag) => {
+    const e = element(tag, "");
+    registers.shown.set(key, {e, value: null});
+    return e;
+  };
+  $("regList").replaceChildren(...cores.map(core => {
+    const title = element("h3", core.name);
+    title.title = core.text;
+    return element("section", "", title, ...core.registers.map(r => {
+      const line = element("summary", "", element("i", hex(r.address & 0xFFFF, 3)), element("span", r.name),
+                           value(r.address, "b"));
+      const reg = element("details", "", line);
+      reg.className = "reg";
+      reg.dataset.words = [core.name, r.name, r.text, ...r.fields.flatMap(f => [f.name, f.text])].join(" ").toLowerCase();
+      if (r.text) reg.append(element("p", r.text));
+      reg.append(element("dl", "", ...r.fields.map(f => {
+        const bits = f.width === 1 ? `bit ${f.low}` : `bits ${f.low + f.width - 1}:${f.low}`;
+        const row = element("div", "", element("dt", f.name, element("i", bits)),
+                            element("dd", "", value(`${r.address}.${f.low}`, "b")));
+        if (f.text) { const text = element("dd", f.text); text.className = "text"; row.append(text); }
+        return row;
+      })));
+      return reg;
+    }));
+  }));
+  filterRegisters();
+}
+function filterRegisters() {
+  const word = $("regFilter").value.trim().toLowerCase();
+  for (const section of $("regList").querySelectorAll("section")) {
+    let any = false;
+    for (const reg of section.querySelectorAll(".reg")) {
+      reg.hidden = !reg.dataset.words.includes(word);
+      any = any || !reg.hidden;
+    }
+    section.hidden = !any;
+  }
+}
+function registerNote(text) {
+  const note = element("p", text);
+  note.id = "regNote";
+  $("regList").replaceChildren(note);
+  registers.shape = "";
+}
+async function showRegisters() {
+  if (registers.busy) return;
+  registers.busy = true;
+  try {
+    const answer = await fetch("/api/registers"), cores = await answer.json();
+    if (!answer.ok) return registerNote("The camera does not answer.");
+    if (!cores.length) return registerNote("This camera shows no FPGA registers: it is simulated, or its program is older. Update it: make run-camd BOARD=…");
+    const shape = cores.map(c => c.name + c.registers.length).join();
+    if (shape !== registers.shape) { buildRegisters(cores); registers.shape = shape; }
+    const set = (key, value, text) => {
+      const s = registers.shown.get(key);
+      s.e.classList.toggle("changed", s.value !== null && s.value !== value);
+      if (s.value !== value) { s.e.textContent = text; s.value = value; }
+    };
+    for (const r of cores.flatMap(c => c.registers)) {
+      set(r.address, r.value, hex(r.value, 8));
+      for (const f of r.fields)
+        set(`${r.address}.${f.low}`, f.value, f.width > 8 ? `${f.value} (${hex(f.value, 0)})` : String(f.value));
+    }
+  } catch (e) {
+    // viewer.py is away: poll() says so
+  } finally {
+    registers.busy = false;
+  }
+}
+function toggleRegisters(on) {
+  registers.on = on;
+  localStorage.setItem("registers", on ? "1" : "0");
+  $("registers").hidden = !on;
+  document.body.classList.toggle("registers-open", on);
+  $("registersBtn").setAttribute("aria-pressed", on);
+  if (on) showRegisters();
+}
+$("registersBtn").onclick = () => toggleRegisters(!registers.on);
+$("regFilter").oninput = filterRegisters;
+
 for (const b of document.querySelectorAll("[data-copy]"))
   b.onclick = async () => {
     await navigator.clipboard.writeText($(b.dataset.copy).textContent);
@@ -1652,12 +1789,12 @@ function histogram() {
 }
 $("histoBtn").onclick = () => { histo.on = !histo.on; localStorage.setItem("histo", histo.on ? "1" : "0"); histogram(); layout(); };
 
-// ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, C hides the controls.
+// ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, R the registers, C hides the controls.
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
   const key = e.key.toLowerCase();
   const button = key === " " ? "startStop" : key === "f" ? "fitBtn" : key === "m" ? "mirrorBtn"
-               : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
+               : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "r" ? "registersBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
   if (!button) return;
   e.preventDefault();
   $(button).click();
@@ -1678,6 +1815,7 @@ async function poll() {
 
 syncSegments();
 toggleCommands(commands.on);
+toggleRegisters(registers.on);
 histogram();
 layout();
 poll();

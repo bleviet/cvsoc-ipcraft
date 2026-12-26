@@ -10,7 +10,8 @@ LDFLAGS ?=
 OUT     ?= build/host
 
 IP      = ../../../ip
-CAM_IP  = $(IP)/cam_frame_writer/sw $(IP)/hdmi_preview/sw $(IP)/temporal_denoise/sw
+CORES   = cam_frame_writer hdmi_preview temporal_denoise
+CAM_IP  = $(CORES:%=$(IP)/%/sw)
 CPPFLAGS += $(addprefix -I,$(CAM_IP) ../cam_buffers)
 
 SRCS = adv7513.c ae.c camd.c camera.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
@@ -18,19 +19,25 @@ SRCS = adv7513.c ae.c camd.c camera.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
 HDRS = ../cam_buffers/cam_buffers.h adv7513.h $(wildcard $(addsuffix /*.h,$(CAM_IP))) \
        ae.h camera.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h util.h
 XML  = genicam/cvsoc_camera.xml
+XML_CORES = $(foreach c,$(CORES),$(IP)/$(c)/sw/$(c)_genicam.xml)
 
 .PHONY: all check clean
 
 all: $(OUT)/camd
 
-$(OUT)/camd: $(SRCS) $(HDRS) $(XML)
+# The description of the camera with the registers of the FPGA cores at their marks
+$(OUT)/camd_genicam.xml: $(XML) $(XML_CORES)
 	@mkdir -p $(OUT)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -pthread -o $@ $(SRCS) $(LDFLAGS) -lm
+	sed $(foreach c,$(CORES),-e '/<!-- registers of $(c) -->/r $(IP)/$(c)/sw/$(c)_genicam.xml') $(XML) > $@
 
-# Host unit tests: MT9P001 timing model, auto exposure.
-check: $(OUT)/test_mt9p001 $(OUT)/test_ae
+$(OUT)/camd: $(SRCS) $(HDRS) $(OUT)/camd_genicam.xml
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Wa,-I$(OUT) -pthread -o $@ $(SRCS) $(LDFLAGS) -lm
+
+# Host unit tests: MT9P001 timing model, auto exposure, window onto the FPGA registers.
+check: $(OUT)/test_mt9p001 $(OUT)/test_ae $(OUT)/test_camera
 	$(OUT)/test_mt9p001
 	$(OUT)/test_ae
+	$(OUT)/test_camera
 
 $(OUT)/test_mt9p001: test_mt9p001.c mt9p001.c i2c_bitbang.c mt9p001.h i2c_bitbang.h util.h
 	@mkdir -p $(OUT)
@@ -39,6 +46,10 @@ $(OUT)/test_mt9p001: test_mt9p001.c mt9p001.c i2c_bitbang.c mt9p001.h i2c_bitban
 $(OUT)/test_ae: test_ae.c ae.c ae.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -o $@ test_ae.c ae.c $(LDFLAGS) -lm
+
+$(OUT)/test_camera: test_camera.c camera.c ae.c camera.h source.h gev.h util.h ae.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -pthread -o $@ test_camera.c camera.c ae.c $(LDFLAGS) -lm
 
 clean:
 	rm -rf build

@@ -65,7 +65,7 @@ description was added afterwards, with another scaffold pack:
 | | `scaffold_pack: cvsoc` | `scaffold_pack: cvsoc-rtl` |
 |---|---|---|
 | Bus and registers | generated | your VHDL |
-| Component, C header, documentation | generated | generated |
+| Component, C header, GenICam description, documentation | generated | generated |
 | Do description and VHDL agree? | always, one follows from the other | `make test` compares them |
 
 `software/camd/source_fpga.c` uses the generated headers, so the registers are no longer defined
@@ -148,6 +148,18 @@ python3 client/gev.py --host 192.168.1.100 get                    # all settings
 python3 client/gev.py --host 192.168.1.100 set ExposureAuto=0 ExposureTime=20000 Gain=2
 make run-camd BOARD=192.168.1.100 CAMD_ARGS="--exposure-us 20000 --gain 2"     # values to start with
 ```
+
+The chip button (or the key R) opens the registers of the FPGA cores, with the meaning of every field and values that are
+read once a second. The same in the terminal, also while the viewer runs:
+
+```bash
+python3 client/gev.py --host 192.168.1.100 registers temporal_denoise          # without a name: all cores
+```
+
+They can only be read: writing them would go around the limits that camd checks. The viewer does not know the registers
+itself. IPCraft generates their description from the memory maps
+([`sw/<core>_genicam.xml`](../ip/temporal_denoise/sw/temporal_denoise_genicam.xml)), camd carries it as a part of its GenICam
+description, and every GigE Vision client can read it from the camera.
 
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 

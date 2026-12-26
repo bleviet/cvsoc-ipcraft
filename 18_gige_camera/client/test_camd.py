@@ -18,13 +18,14 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 
+import genicam
 import gev
 import viewer
 from golden import tpg_model
 
 PROJECT = pathlib.Path(__file__).resolve().parent.parent
 CAMD = PROJECT / "build" / "host" / "camd"
-XML_FILE = PROJECT / "software" / "camd" / "genicam" / "cvsoc_camera.xml"
+XML_FILE = PROJECT / "build" / "host" / "camd_genicam.xml"      # with the FPGA cores
 CAMERA_H = PROJECT / "software" / "camd" / "camera.h"
 PORT = 39561
 SENSOR_W, SENSOR_H = 640, 480
@@ -102,7 +103,7 @@ class CamdTest(unittest.TestCase):
 
     def test_xml_features_present(self):
         root = ET.fromstring(XML_FILE.read_bytes())
-        names = {n.get("Name") for n in root}
+        names = {n.get("Name") for n in root.iter()}
         for feature in ("Root", "SensorWidth", "SensorHeight", "Width", "Height",
                         "OffsetX", "OffsetY", "PixelFormat", "BinningHorizontal",
                         "BinningVertical", "BinningSkipRows", "DigitalBinning",
@@ -147,7 +148,7 @@ class CamdTest(unittest.TestCase):
         root = ET.fromstring(XML_FILE.read_bytes())
         for node in root:
             addr = node.find(f"{NS}Address")
-            if addr is None:
+            if addr is None:                 # those of FPGA cores: test_fpga_registers
                 continue
             a = int(addr.text, 16)
             if a >= 0x10000:
@@ -155,6 +156,29 @@ class CamdTest(unittest.TestCase):
             if node.find(f"{NS}AccessMode").text != "WO":
                 length = int(node.find(f"{NS}Length").text)
                 self.cam.read_mem(a, length)   # must not raise
+
+    def test_fpga_registers(self):
+        """The description has every core, at its address in the FPGA design."""
+        cores = {c["name"]: c for c in genicam.fpga_cores(XML_FILE.read_bytes())}
+        system = (PROJECT / "qsys" / "system.tcl").read_text()
+        base = int(re.search(r"#define FPGA_ADDR\s+(\w+)", CAMERA_H.read_text())[1], 16)
+        design = {core: base + int(addr, 16) for core, addr in
+                  re.findall(r"^add_core\s+\w+\s+(\w+)\s+(0x\w+)", system, re.M)}
+        self.assertEqual({name: c["registers"][0]["address"] for name, c in cores.items()}, design)
+
+        class Fpga:                          # every register reads as its address
+            def read_mem(self, addr, count):
+                return b"".join(struct.pack(">I", a) for a in range(addr, addr + count, 4))
+        for core in genicam.with_values(Fpga(), list(cores.values())):
+            for r in core["registers"]:
+                self.assertEqual(r["value"], r["address"])
+                for f in r["fields"]:
+                    self.assertEqual(f["value"], (r["value"] >> f["low"]) % (1 << f["width"]))
+
+        # The simulated camera has no FPGA and says so.
+        self.assertEqual(self.cam.fpga_cores(), [])
+        self.assertStatus(gev.INVALID_ADDRESS, self.cam.read_reg, base)
+        self.assertStatus(gev.WRITE_PROTECT, self.cam.write_reg, base + 4, 1)
 
     # ── Control channel privilege and heartbeat ───────────────────────────
     def test_write_requires_control(self):

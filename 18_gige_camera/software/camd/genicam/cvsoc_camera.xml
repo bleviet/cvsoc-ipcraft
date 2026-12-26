@@ -2,9 +2,9 @@
 <!--
   cvsoc_camera.xml — GenICam GenApi description of the cvsoc DE10-Nano camera.
 
-  M1/M2: hand-written. From M3 this file is generated from the register map
-  (regmap/camera.mm.yml, ADR-004) and checked in. Register addresses must
-  match software/camd/camera.h.
+  Written by hand, except the registers of the FPGA cores: the Makefile puts the files that
+  IPCraft generates (ip/<core>/sw/<core>_genicam.xml) at the marks at the end. Register
+  addresses must match software/camd/camera.h.
 -->
 <RegisterDescription
     ModelName="DE10NanoGigECamera"
@@ -15,10 +15,10 @@
     SchemaMinorVersion="1"
     SchemaSubMinorVersion="0"
     MajorVersion="0"
-    MinorVersion="3"
+    MinorVersion="4"
     SubMinorVersion="0"
     ProductGuid="8D3F6C1A-2B4E-4F7A-9C11-5E0A7B3D2F01"
-    VersionGuid="5B0F2D17-93C8-4A6E-B1D4-7E2A9C5F3B03"
+    VersionGuid="5B0F2D17-93C8-4A6E-B1D4-7E2A9C5F3B04"
     xmlns="http://www.genicam.org/GenApi/Version_1_1"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.genicam.org/GenApi/Version_1_1 http://www.genicam.org/GenApi/GenApiSchema_Version_1_1.xsd">
@@ -30,6 +30,7 @@
     <pFeature>AnalogControl</pFeature>
     <pFeature>MonitorControl</pFeature>
     <pFeature>TransportLayerControl</pFeature>
+    <pFeature>FpgaRegisters</pFeature>
   </Category>
 
   <!-- ── DeviceControl ─────────────────────────────────────────────────── -->
@@ -851,6 +852,46 @@
     <Sign>Unsigned</Sign>
     <Endianess>BigEndian</Endianess>
   </IntReg>
+
+  <!-- ── FpgaRegisters: read-only, for finding faults ─────────────────── -->
+  <Category Name="FpgaRegisters" NameSpace="Custom">
+    <ToolTip>What the FPGA cores do at the moment, as in their register maps.</ToolTip>
+    <Visibility>Guru</Visibility>
+    <pFeature>CamFrameWriterRegisters</pFeature>
+    <pFeature>HdmiPreviewRegisters</pFeature>
+    <pFeature>TemporalDenoiseRegisters</pFeature>
+  </Category>
+
+  <IntReg Name="FpgaRegistersAvailable" NameSpace="Custom">
+    <ToolTip>0: a simulated camera without an FPGA.</ToolTip>
+    <Visibility>Invisible</Visibility>
+    <Address>0x100A0</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <!-- Where the cores are: FPGA_ADDR of camera.h + the address in qsys/system.tcl -->
+  <Integer Name="CamFrameWriterBase" NameSpace="Custom">
+    <Visibility>Invisible</Visibility>
+    <Value>0x20000</Value>
+  </Integer>
+
+  <Integer Name="HdmiPreviewBase" NameSpace="Custom">
+    <Visibility>Invisible</Visibility>
+    <Value>0x20100</Value>
+  </Integer>
+
+  <Integer Name="TemporalDenoiseBase" NameSpace="Custom">
+    <Visibility>Invisible</Visibility>
+    <Value>0x20200</Value>
+  </Integer>
+
+  <!-- registers of cam_frame_writer -->
+  <!-- registers of hdmi_preview -->
+  <!-- registers of temporal_denoise -->
 
   <Port Name="Device" NameSpace="Standard"/>
 

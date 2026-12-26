@@ -7,6 +7,7 @@ Aravis, which is the M1 acceptance client.
   python3 client/gev.py discover                       # search every interface
   python3 client/gev.py --host 127.0.0.1 discover
   python3 client/gev.py --host 127.0.0.1 xml > camera.xml
+  python3 client/gev.py --host 192.168.1.100 registers temporal_denoise
   python3 client/gev.py --host 127.0.0.1 grab --frames 3 --save frame.pgm
 """
 
@@ -16,6 +17,8 @@ import socket
 import struct
 import sys
 import time
+
+import genicam
 
 GVCP_PORT = 3956
 DISCOVERY, READREG, WRITEREG, READMEM, WRITEMEM = 0x0002, 0x0080, 0x0082, 0x0084, 0x0086
@@ -52,7 +55,7 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            EXPOSURE_TIME_MAX=0x10070, GAIN=0x10074, EXPOSURE_AUTO_TARGET=0x10078,
            BALANCE_WHITE_AUTO=0x1007C, BALANCE_RATIO_RED=0x10080, BALANCE_RATIO_BLUE=0x10084,
            HDMI_MODE=0x10088, HDMI_LINEAR=0x1008C, HDMI_MIRROR=0x10090, FOCUS_AID=0x10094,
-           FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C)
+           FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C, FPGA_AVAILABLE=0x100A0)
 
 # The names of the settings in the GenICam description: name -> (register, type, unit)
 FEATURES = {
@@ -265,6 +268,17 @@ class Gvcp:
         name, addr, length = url[6:].split(";")
         return name, self.read_mem(int(addr, 16), int(length, 16))
 
+    def fpga_cores(self):
+        """The FPGA cores whose registers this camera shows (see genicam.py), or []."""
+        try:
+            if not self.read_reg(REG["FPGA_AVAILABLE"]):
+                return []
+        except GevError as e:
+            if e.status != INVALID_ADDRESS:
+                raise
+            return []                                  # camd from before these registers
+        return genicam.fpga_cores(self.xml()[1])
+
 
 class Gvsp:
     """Receives GVSP blocks on a local UDP port."""
@@ -387,6 +401,8 @@ def main():
     g.add_argument("feature", nargs="*", metavar="FEATURE", help="default: all")
     g = sub.add_parser("set", help="change settings, e.g. set ExposureAuto=0 ExposureTime=20000")
     g.add_argument("setting", nargs="+", metavar="FEATURE=VALUE")
+    g = sub.add_parser("registers", help="show the registers of the FPGA cores")
+    g.add_argument("core", nargs="*", metavar="CORE", help="default: all")
     args = p.parse_args()
 
     settings = [s.partition("=")[::2] for s in getattr(args, "setting", [])]
@@ -422,6 +438,19 @@ def main():
         for name in args.feature or FEATURES:
             print(f"{name:22} {gvcp.get(name):g} {FEATURES[name][2]}".rstrip()
                   if FEATURES[name][1] is float else f"{name:22} {gvcp.get(name)}")
+    elif args.cmd == "registers":
+        cores = gvcp.fpga_cores()
+        if not cores:
+            sys.exit("This camera shows no FPGA registers: it is simulated, or runs an older camd.")
+        names = [c["name"] for c in cores]
+        for name in args.core:
+            if name not in names:
+                sys.exit(f"no core {name}. There are: {', '.join(names)}")
+        for core in genicam.with_values(gvcp, [c for c in cores if c["name"] in (args.core or names)]):
+            print(core["name"])
+            for r in core["registers"]:
+                fields = "  ".join(f"{f['name']}={f['value']}" for f in r["fields"])
+                print(f"  0x{r['address']:05X}  {r['name']:16} 0x{r['value']:08X}  {fields}")
     elif args.cmd == "set":
         try:
             gvcp.take_control()

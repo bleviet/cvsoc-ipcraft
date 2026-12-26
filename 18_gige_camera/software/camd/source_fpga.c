@@ -1502,6 +1502,24 @@ static void fpga_counters(struct frame_source *src, uint32_t *overflows, uint32_
     *bad = f->csr[CSR_BAD_FRAMES] - f->bad0;
 }
 
+/* Only inside the cores: Platform Designer does not define what an access between them does. */
+static int fpga_read_register(struct frame_source *src, uint32_t offset, uint32_t *value)
+{
+    static const struct { uint32_t base, span; } cores[] = {
+        { 0, CAM_FRAME_WRITER_SPAN },
+        { HDMI_BASE, HDMI_PREVIEW_SPAN },
+        { DENOISE_BASE, TEMPORAL_DENOISE_SPAN },
+    };
+    const struct fpga *f = src->priv;
+
+    for (size_t i = 0; i < sizeof(cores) / sizeof(cores[0]); i++)
+        if (offset >= cores[i].base && offset - cores[i].base < cores[i].span) {
+            *value = f->csr[offset / 4];
+            return 0;
+        }
+    return -1;
+}
+
 static void fpga_close(struct frame_source *src)
 {
     struct fpga *f = src->priv;
@@ -1589,6 +1607,7 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         .poll = fpga_poll, .prepare = fpga_prepare,
         .max_frame_rate = fpga_max_frame_rate, .counters = fpga_counters,
         .get_controls = fpga_get_controls, .set_controls = fpga_set_controls,
+        .read_fpga = fpga_read_register,
         .close = fpga_close, .has_sensor = f->sensor, .rgb_needs_sensor = 1, .priv = f,
     };
     fprintf(stderr, "camd: FPGA source, %u MB of frame buffers at 0x%08x, %s\n",

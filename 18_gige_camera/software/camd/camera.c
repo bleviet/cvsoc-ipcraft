@@ -251,6 +251,10 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
         return GEV_STATUS_SUCCESS;
     }
 
+    if (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE)
+        return c->src && c->src->read_fpga && !c->src->read_fpga(c->src, addr - FPGA_ADDR, v) ?
+               GEV_STATUS_SUCCESS : GEV_STATUS_INVALID_ADDRESS;
+
     switch (addr) {
     case REG_WIDTH_MAX:        *v = width_max(c, &c->img); break;
     case REG_HEIGHT_MAX:       *v = height_max(c, &c->img); break;
@@ -276,6 +280,7 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
     case REG_COLOR_CORRECTION: *v = c->img.color_correction; break;
     case REG_GAMMA_SRGB:       *v = c->img.srgb; break;
     case REG_NOISE_REDUCTION:  *v = c->img.noise_reduction; break;
+    case REG_FPGA_AVAILABLE:   *v = c->src && c->src->read_fpga; break;
     case REG_CAPTURE_OVERFLOWS:
     case REG_CAPTURE_BAD_FRAMES:
         if (c->src && c->src->counters)
@@ -603,10 +608,12 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_EXPOSURE_TIME_MAX:
     case REG_FOCUS_MEASURE:
     case REG_SENSOR_PIXEL_CLOCK:
+    case REG_FPGA_AVAILABLE:
         return GEV_STATUS_WRITE_PROTECT;
     }
 
-    if (addr < BS_SIZE || addr >= XML_ADDR)
+    if (addr < BS_SIZE || addr >= XML_ADDR ||
+        (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE))
         return GEV_STATUS_WRITE_PROTECT;
     return GEV_STATUS_INVALID_ADDRESS;
 }
