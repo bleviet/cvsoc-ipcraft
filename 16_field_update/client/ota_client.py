@@ -36,7 +36,7 @@ def http_json_request(url: str, method: str = "GET", data: bytes | None = None,
                       timeout: float = 95.0) -> tuple[int, dict]:
     headers = {}
     if data is not None:
-        headers["Content-Type"] = "application/gzip"
+        headers["Content-Type"] = "application/x-tar"
         headers["Content-Length"] = str(len(data))
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
@@ -44,7 +44,8 @@ def http_json_request(url: str, method: str = "GET", data: bytes | None = None,
             body = resp.read().decode("utf-8")
             return resp.status, json.loads(body)
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
+        with exc:
+            body = exc.read().decode("utf-8", errors="replace")
         try:
             return exc.code, json.loads(body)
         except json.JSONDecodeError:

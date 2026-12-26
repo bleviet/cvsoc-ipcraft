@@ -133,6 +133,8 @@ const PAGES: Record<string, Scenes> = {
     status: linux("version1", "Version 1.0.0 is running: the LEDs show 0x0F."),
     push: linux("a5", "Version 2 has arrived over the network: the LEDs show 0xA5."),
     "push-corrupt": linux("a5", "The checksum is wrong. The board refuses the update and keeps version 2."),
+    "push-foreign": linux("a5", "Somebody else has signed this update. The board refuses it and keeps version 2."),
+    "push-old": linux("a5", "Version 1 has the right signature, but is older. The board keeps version 2."),
     "push-bad-rbf": linux("a5", "The FPGA does not accept the design. The board goes back to version 2."),
     "push-crash": linux("a5", "The new program ends at once. The board goes back to version 2."),
   },

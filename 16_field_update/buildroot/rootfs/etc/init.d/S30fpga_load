@@ -33,27 +33,18 @@ program_from_slot() {
 start() {
     printf "Starting FPGA programming (OTA slot-aware)... "
 
-    # Task 3.4: Run boot-guard check to revert any interrupted pending update
-    if [ -x /usr/bin/ota_daemon.py ]; then
-        /usr/bin/ota_daemon.py --fw-root "${FW_ROOT}" --recover-only >/dev/null 2>&1 || true
-    fi
+    # After a power cut during an update, or with damaged files, this changes the link.
+    ota_daemon.py --fw-root "${FW_ROOT}" --recover-only || true
 
-    if [ -d "${ACTIVE_LINK}" ] && program_from_slot "${ACTIVE_LINK}"; then
+    if program_from_slot "${ACTIVE_LINK}"; then
         echo "OK ($(readlink "${ACTIVE_LINK}"))"
         return 0
     fi
-
-    # Fallback at boot: try slot_a then slot_b, then /lib/firmware/de10_nano.rbf
-    for fallback_slot in slot_a slot_b; do
-        if [ -f "${FW_ROOT}/${fallback_slot}/${FIRMWARE}" ]; then
-            echo "WARN: active slot failed, trying fallback ${fallback_slot}..."
-            if program_from_slot "${FW_ROOT}/${fallback_slot}"; then
-                ln -sfn "${fallback_slot}" "${ACTIVE_LINK}"
-                echo "OK (fallback ${fallback_slot})"
-                return 0
-            fi
-        fi
-    done
+    if ota_daemon.py --fw-root "${FW_ROOT}" --give-up "the FPGA design does not load" &&
+       program_from_slot "${ACTIVE_LINK}"; then
+        echo "OK (the other version, $(readlink "${ACTIVE_LINK}"))"
+        return 0
+    fi
 
     if [ -f "/lib/firmware/${FIRMWARE}" ]; then
         rmmod fpga_load 2>/dev/null || true

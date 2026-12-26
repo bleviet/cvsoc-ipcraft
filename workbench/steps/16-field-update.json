@@ -15,18 +15,19 @@
       "note": "Runs the real update service with simulated hardware, no board needed.",
       "dir": "16_field_update",
       "target": "test",
-      "sources": ["16_field_update/daemon/*.py", "16_field_update/client/*.py"],
+      "sources": ["16_field_update/daemon/*.py", "16_field_update/client/*.py", "common/software/firmware_update/*.py"],
       "locks": ["16_field_update-test"]
     },
     {
       "id": "bundles",
       "title": "Build the updates",
-      "note": "Five updates, three of them with a fault. If phase 05 was not built yet, it is built first.",
+      "note": "Six updates, most of them with a fault. If phase 05 was not built yet, it is built first.",
       "dir": "16_field_update",
       "target": "bundles",
       "sources": [
         "16_field_update/software/led_server/*",
         "16_field_update/client/pack_bundle.py",
+        "common/software/firmware_update/*.py",
         "05_hps_led/project.tcl",
         "05_hps_led/hdl/*",
         "05_hps_led/qsys/system.tcl",
@@ -40,7 +41,8 @@
         "16_field_update/build/bundles/v2.tar",
         "16_field_update/build/bundles/corrupt.tar",
         "16_field_update/build/bundles/bad-rbf.tar",
-        "16_field_update/build/bundles/crash.tar"
+        "16_field_update/build/bundles/crash.tar",
+        "16_field_update/build/bundles/foreign.tar"
       ],
       "stages": "quartus-hps",
       "locks": ["16_field_update", "05_hps_led"]
@@ -77,6 +79,7 @@
         "16_field_update/buildroot/phase.config",
         "16_field_update/software/*/*.c",
         "16_field_update/daemon/*.py",
+        "common/software/firmware_update/*.py",
         "common/software/linux/*"
       ],
       "outputs": ["16_field_update/build/buildroot/images/sdcard.img"],
@@ -155,6 +158,46 @@
         }
       ],
       "note": "The board has to reject it.",
+      "needs": ["bundles"]
+    },
+    {
+      "id": "push-foreign",
+      "title": "Send an update with a foreign signature",
+      "dir": "16_field_update",
+      "target": "push-foreign",
+      "args": {"BOARD": "{board}"},
+      "locks": ["16_field_update-board"],
+      "hints": [
+        {
+          "match": "no response from|timeout|timed out|No answer",
+          "text": "The board did not answer. Check its address, the network cable, and that it runs the SD card of this phase."
+        },
+        {
+          "match": "Connection refused|No route to host|unreachable|Name or service",
+          "text": "The board did not answer on port 8090. Check its address, and that it runs the SD card of this phase."
+        }
+      ],
+      "note": "It is signed with another key. The board has to reject it.",
+      "needs": ["bundles"]
+    },
+    {
+      "id": "push-old",
+      "title": "Send an old version",
+      "dir": "16_field_update",
+      "target": "push-v1",
+      "args": {"BOARD": "{board}"},
+      "locks": ["16_field_update-board"],
+      "hints": [
+        {
+          "match": "no response from|timeout|timed out|No answer",
+          "text": "The board did not answer. Check its address, the network cable, and that it runs the SD card of this phase."
+        },
+        {
+          "match": "Connection refused|No route to host|unreachable|Name or service",
+          "text": "The board did not answer on port 8090. Check its address, and that it runs the SD card of this phase."
+        }
+      ],
+      "note": "1.0.0 has the right signature, but is older than what runs. The board has to reject it.",
       "needs": ["bundles"]
     },
     {
