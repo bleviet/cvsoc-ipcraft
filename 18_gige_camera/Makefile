@@ -12,6 +12,7 @@
 #   make load-fpga BOARD=<ip>     load the FPGA design
 #   make run-camd BOARD=<ip>      copy and start the camera program
 #   make sensor-test BOARD=<ip>   check the data lines of the camera
+#                                 (both: PIXCLK_MHZ=96, 48, 32 or 24 for the pixel clock)
 #
 # Network throughput, measured before the camera was built (doc/engineering-notebook.md):
 #   make deploy-spike BOARD=<ip>  copy the measuring programs
@@ -80,6 +81,10 @@ load-fpga: $(RBF)
 	  rmmod fpga_load 2>/dev/null; modprobe fpga_load firmware=cam.rbf && \
 	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564333 is right)"'
 
+# Pixel clock of the sensor in MHz; empty: camd chooses 32, or 24 if it must
+PIXCLK_MHZ ?=
+CAMD_CLOCK  = $(if $(PIXCLK_MHZ),--pixclk-mhz $(PIXCLK_MHZ))
+
 define SEND_CAMD
 $(REQUIRE_BOARD)
 $(SSH) 'killall camd 2>/dev/null; sleep 0.5; true'
@@ -88,13 +93,13 @@ endef
 
 run-camd: app-cross
 	$(SEND_CAMD)
-	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga > /tmp/camd.log 2>&1 & \
+	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) > /tmp/camd.log 2>&1 & \
 	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 30; do sleep 1; n=$$((n+1)); done; \
 	  cat /tmp/camd.log; grep -q "GVCP on UDP" /tmp/camd.log || { echo "Error: camd did not start" >&2; exit 1; }'
 
 sensor-test: app-cross
 	$(SEND_CAMD)
-	$(SSH) 'chmod +x /tmp/camd; /tmp/camd --sensor-test'
+	$(SSH) 'chmod +x /tmp/camd; /tmp/camd --sensor-test $(CAMD_CLOCK)'
 
 # ── Network throughput ───────────────────────────────────────────────────────
 DURATION  ?= 10

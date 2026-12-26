@@ -119,6 +119,10 @@ Plug the camera in or out only while the board has no power.
 
 <!-- run: viewer-board -->
 
+The sensor's pixel clock is 32 MHz. With the D5M directly on the header, without a cable, it can be faster:
+`make run-camd BOARD=… PIXCLK_MHZ=96` (or 48). Run `sensor-test` with the same `PIXCLK_MHZ` first: it
+shows how much margin is left. See [the measurements](doc/engineering-notebook.md#without-the-cable-48-and-96-mhz).
+
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
 WSL cannot receive the stream of the board. There, `verify-stream` and `viewer` use the Python of Windows;

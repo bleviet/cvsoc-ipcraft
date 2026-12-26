@@ -14,7 +14,7 @@
  * auto exposure (ae.h), or fixed from the command line.
  *
  * Clocks: the FPGA's cam_pll sends the sensor a 24 MHz XCLKIN, from which
- * the sensor's PLL makes its pixel clock (32 MHz, or 48, or 24 with the PLL
+ * the sensor's PLL makes its pixel clock (32 MHz, or 48 or 96, or 24 with the PLL
  * off: --pixclk-mhz), and samples every line of the pixel bus each 5.2 ns
  * with a 96 MHz clock of its own (d5m_sampler.vhd). At start camd
  * finds, with the sensor's test patterns, which sample to use for each line
@@ -340,7 +340,7 @@ static int wait_cap_frames(volatile uint32_t *csr, uint32_t n, long timeout_ms)
  * for a pixel clock camd does not offer. */
 static unsigned sample_period(double pixclk_hz)
 {
-    static const unsigned periods[] = { 2, 3, 4 };
+    static const unsigned periods[] = { 1, 2, 3, 4 };
 
     for (size_t i = 0; i < sizeof(periods) / sizeof(periods[0]); i++)
         if (fabs(pixclk_hz * periods[i] - SAMPLE_CLK_HZ) < 1.0)
@@ -353,7 +353,7 @@ static int sensor_power_up(volatile uint32_t *csr, struct i2c_bus *bus, uint16_t
                            double pixclk_hz)
 {
     if (!sample_period(pixclk_hz)) {
-        fprintf(stderr, "camd: the pixel clock must be 48, 32 or 24 MHz\n");
+        fprintf(stderr, "camd: the pixel clock must be 96, 48, 32 or 24 MHz\n");
         return -1;
     }
     if (!(csr[CSR_PHASE] & PHASE_LOCKED)) {
@@ -820,8 +820,9 @@ static int phase_calibrate(struct fpga *f, int verbose)
  */
 static int sensor_start(struct fpga *f, double want_hz, uint16_t *version, int verbose)
 {
-    /* 48 MHz is left to --pixclk-mhz: on the DE10-Nano with the D5M's flat
-     * cable it leaves about 1 ns (doc/engineering-notebook.md). */
+    /* 48 and 96 MHz are left to --pixclk-mhz: with the D5M's flat cable 48
+     * leaves about 1 ns and 96 nothing; with the D5M directly on the board
+     * 96 leaves about 0.5 ns (doc/engineering-notebook.md). */
     static const double rates[] = { 32e6, 24e6 };
 
     f->phase = (int16_t)(f->csr[CSR_PHASE] & 0xFFFF);
