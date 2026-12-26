@@ -122,8 +122,8 @@ class Csr:
 class D5M:
     """The TRDB-D5M parallel bus: PIXCLK, FRAME_VALID, LINE_VALID, DOUT[11:0].
 
-    The DUT samples the bus with both edges of sample_clk, which has twice
-    the frequency of its pixel clock (pix_clk) and here a fixed phase to it.
+    The DUT samples the bus with both edges of sample_clk, which has `cycles`
+    times the frequency of its pixel clock (pix_clk) and here a fixed phase to it.
     The model changes its outputs on the falling edge of pix_clk, away from
     the edges of sample_clk, as it is once camd has calibrated the sampling.
     Vertical blanking must cover the ISP's two flush lines and the trailer
@@ -131,14 +131,14 @@ class D5M:
     `pixel(x, y, n)` gives the 12-bit value of pixel (x, y) in frame n.
     """
 
-    def __init__(self, dut, period_ns=40, hblank=24, vblank=400):
+    def __init__(self, dut, period_ns=40, hblank=24, vblank=400, cycles=2):
         self.dut = dut
         self.hblank = hblank
         self.vblank = vblank
         self.frames_sent = 0
         self.hold = 1             # pix_clk cycles per pixel (CLK_DIV)
         self.pixel_ps = None      # or: the pixel period, a multiple of sample_clk's
-        self.sample_ps = round(period_ns * 500)
+        self.sample_ps = round(period_ns * 1000 / cycles)
         dut.d5m_d.value = 0
         dut.d5m_fval.value = 0
         dut.d5m_lval.value = 0
@@ -147,11 +147,11 @@ class D5M:
 
         async def sample_clock(clock, delay_ps):
             await Timer(delay_ps, unit="ps")
-            await Clock(clock, period_ns / 2, unit="ns").start()
-        # sample_clk: here twice pix_clk's frequency, so that with the reset
+            await Clock(clock, self.sample_ps, unit="ps").start()
+        # sample_clk: normally twice pix_clk's frequency, so that with the reset
         # CLK_DIV (2 cycles per pixel) the pipeline gets a pixel in every
-        # cycle of pix_clk, which is more than the board asks of it (both
-        # clocks are 96 MHz there, a pixel lasts 2 to 4 cycles). Its edges
+        # cycle of pix_clk, as on the board with a 96 MHz pixel clock (both
+        # clocks are 96 MHz there, a pixel lasts 1 to 4 cycles). Its edges
         # come 0.17 of a pixel period after the bus changes.
         cocotb.start_soon(sample_clock(dut.sample_clk, round(period_ns * 170)))
 
@@ -386,9 +386,9 @@ async def test_frame_interval(dut):
 
 # ── Sensor path ───────────────────────────────────────────────────────────────
 
-async def sensor_setup(dut, period_ns=40, width=64, height=6, count=3, **mem_args):
+async def sensor_setup(dut, period_ns=40, width=64, height=6, count=3, cycles=2, **mem_args):
     mem, csr = await setup(dut, **mem_args)
-    d5m = D5M(dut, period_ns)
+    d5m = D5M(dut, period_ns, cycles=cycles)
     await sensor_config(csr, width, height, count)
     return mem, csr, d5m
 
@@ -466,6 +466,28 @@ async def test_sensor_pixel_of_three_sample_cycles(dut):
         assert got == d5m.expected(64, 6, n), n
     assert await csr.read(CAP_LINE_PERIOD) == 64 + d5m.hblank
     assert await csr.read(BAD_FRAMES) == 0
+    await csr.write(CLK_DIV, 2 << 4)
+
+
+@cocotb.test()
+async def test_sensor_pixel_of_one_sample_cycle(dut):
+    """A pixel that lasts one cycle of sample_clk (the 96 MHz pixel clock on
+    the board): the sampler hands a pixel over in every cycle, and all three
+    clocks have the board's frequencies."""
+    mem, csr, d5m = await sensor_setup(dut, period_ns=10.4, cycles=1)
+    await csr.write(CLK_DIV, 1 << 4)
+    assert await csr.read(CLK_DIV) == 1 << 4
+    await csr.write(CTRL, 1)
+    for _ in range(3):
+        await d5m.frame(64, 6)
+    await wait_frames(csr, 3)
+    await csr.write(CTRL, 0)
+    for n in (1, 2):
+        got = mem.read(0x3C000000 + n * 0x10000, 64 * 6)
+        assert got == d5m.expected(64, 6, n), n
+    assert await csr.read(CAP_LINE_PERIOD) == 64 + d5m.hblank
+    assert await csr.read(BAD_FRAMES) == 0
+    assert await csr.read(CAP_OVERFLOWS) == 0
     await csr.write(CLK_DIV, 2 << 4)
 
 

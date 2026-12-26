@@ -450,7 +450,7 @@ Sampling of the pixel bus
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[1:0]` | `SKIP` | `read-write` | `0x0` | Use every 1st, 2nd or 4th pixel sample for 0, 1, 2 |
-| `[7:4]` | `CYCLES` | `read-write` | `0x2` | Sampling clock cycles per pixel: 2, 3, 4 for 48, 32, 24 MHz |
+| `[7:4]` | `CYCLES` | `read-write` | `0x2` | Sampling clock cycles per pixel: 1, 2, 3, 4 for 96, 48, 32, 24 MHz |
 
 ## `CAP_BITS0` — Offset `0xB0`
 
