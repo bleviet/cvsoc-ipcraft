@@ -27,6 +27,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import firmware
 import genicam
 import gev
 
@@ -61,7 +62,8 @@ class LoggedGvcp(gev.Gvcp):
     NAMES = {gev.BS_CCP: "Control", gev.BS_HEARTBEAT: "GevHeartbeatTimeout",
              gev.BS_SCP0: "GevSCPHostPort", gev.BS_SCPS0: "GevSCPSPacketSize",
              gev.BS_SCDA0: "GevSCDA",
-             gev.REG["ACQ_START"]: "AcquisitionStart", gev.REG["ACQ_STOP"]: "AcquisitionStop"}
+             gev.REG["ACQ_START"]: "AcquisitionStart", gev.REG["ACQ_STOP"]: "AcquisitionStop",
+             gev.REG["FIRMWARE_INSTALL"]: "FirmwareInstall"}
     FEATURES = {gev.REG[reg]: (name, kind, unit)
                 for name, (reg, kind, unit) in gev.FEATURES.items()}
 
@@ -99,6 +101,7 @@ class Camera:
         self.packet_size = None                # not found yet
         self.lock = threading.RLock()          # GVCP exchanges and configuration
         self.gvcp = LoggedGvcp(host, port)
+        self.updater = firmware.Updater(self.gvcp, self.lock)
         self.info = self.gvcp.discover()
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         probe.connect((host, port))
@@ -295,6 +298,7 @@ class Camera:
                     self.device = dict(frames_sent=sent, overflows=overflows, bad_frames=bad)
                     if not ccp & (gev.CCP_CONTROL | 1):          # the camera dropped us
                         self.gvcp.take_control()
+                        self.info = self.gvcp.discover()     # maybe another version
                         self.read_config()
                         self.packet_size = None              # its MTU may be another one
                         self.cores = None                    # and its program
@@ -393,8 +397,9 @@ class Camera:
                      "or update camd on the board (make run-camd).")
         return dict(camera=dict(self.info, host=self.host, local_ip=self.local_ip),
                     online=self.online, streaming=self.want_stream, hint=hint,
-                    config=self.config, controls=self.controls, stats=dict(self.stats, fps=round(fps, 2),
-                                                    packet_size=self.chunk + GVSP_OVERHEAD, **self.device))
+                    config=self.config, controls=self.controls, firmware=self.updater.progress(),
+                    stats=dict(self.stats, fps=round(fps, 2),
+                               packet_size=self.chunk + GVSP_OVERHEAD, **self.device))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -418,10 +423,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, json.dumps(obj).encode())
 
     def local_request(self):
-        """Refuse requests a web page on another site made the browser send."""
-        host = self.headers.get("Host", "").rsplit(":", 1)[0]
-        if host in ("127.0.0.1", "localhost"):
+        """Refuse requests a web page on another site made the browser send. Its name is in
+        Origin, or in Host if it has the address of this PC."""
+        address = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if address.rsplit(":", 1)[0] in ("127.0.0.1", "localhost") and \
+                origin in (None, f"http://{address}"):
             return True
+        self.close_connection = True           # its data stays unread
         self.reply_json(dict(error="forbidden"), 403)
         return False
 
@@ -435,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply_json(self.cam.state())
         elif path == "/api/commands":
             self.reply_json(list(self.cam.gvcp.log))
+        elif path == "/api/firmware":
+            self.reply_json(self.cam.updater.state())
         elif path == "/api/registers":
             try:
                 self.reply_json(self.cam.registers())
@@ -462,6 +473,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         cam = self.cam
+        if self.path.startswith("/api/firmware/"):
+            return self.post_firmware(self.path.rpartition("/")[2])
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
             if self.path == "/api/start":
@@ -485,6 +498,25 @@ class Handler(BaseHTTPRequestHandler):
             self.reply_json(dict(cam.state(), error="the camera does not answer"), 504)
         except (ValueError, TypeError, AttributeError) as e:
             self.reply_json(dict(cam.state(), error=f"bad request: {e}"), 400)
+
+
+    def post_firmware(self, action):
+        updater = self.cam.updater
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 <= size <= firmware.MAX_PACKAGE:
+                self.close_connection = True
+                raise firmware.FirmwareError("this file is too large for an update package")
+            body = self.rfile.read(size)
+            if action == "package":            # the file as it is
+                updater.load(body)
+            elif action == "install":
+                updater.start()
+            else:
+                return self.reply_json(dict(error="not found"), 404)
+            self.reply_json(updater.state())
+        except (firmware.FirmwareError, ValueError) as e:
+            self.reply_json(dict(updater.state(), error=str(e)), 400)
 
 
 class Server(ThreadingHTTPServer):

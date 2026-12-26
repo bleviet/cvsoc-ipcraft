@@ -111,6 +111,7 @@ void cam_init(struct camera *c, const struct cam_identity *id)
         .digital_binning = 1, .color_correction = 1, .srgb = 1,
     };
     c->controls = (struct sensor_controls)SENSOR_CONTROLS_DEFAULT;
+    file_access_init(&c->files, id->update_socket);
 
     bs_set(c, BS_VERSION, 0x00010002);            /* GigE Vision 1.2 */
     bs_set(c, BS_DEVICE_MODE, DEVICE_MODE_BIG_ENDIAN | DEVICE_MODE_UTF8);
@@ -205,6 +206,14 @@ static void release_control(struct camera *c)
     pthread_cond_broadcast(&c->changed);
 }
 
+/* The GVCP thread alone uses these. They need no lock, and the stream goes on while a file
+ * is written or the update service answers. */
+static int is_file_register(uint32_t addr)
+{
+    return (addr >= REG_FILE_SELECTOR && addr <= REG_FIRMWARE_INSTALL) ||
+           (addr >= REG_FILE_BUFFER && addr < REG_FILE_BUFFER + FILE_BUFFER_SIZE);
+}
+
 /* ── Reads ────────────────────────────────────────────────────────────────── */
 
 static uint16_t read_control(const struct camera *c, uint32_t addr, uint32_t *v)
@@ -250,6 +259,9 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
         *v = get_be32(w);
         return GEV_STATUS_SUCCESS;
     }
+
+    if (is_file_register(addr))
+        return file_access_read(&c->files, addr, v);
 
     if (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE)
         return c->src && c->src->read_fpga && !c->src->read_fpga(c->src, addr - FPGA_ADDR, v) ?
@@ -646,6 +658,9 @@ uint16_t cam_write_reg(struct camera *c, uint32_t addr, uint32_t v,
         }
     } else if (!c->owned || !same_peer(peer, &c->owner)) {
         st = GEV_STATUS_ACCESS_DENIED;   /* writes need control privilege */
+    } else if (is_file_register(addr)) {
+        pthread_mutex_unlock(&c->lock);
+        return file_access_write(&c->files, addr, v);
     } else {
         st = write_reg_locked(c, addr, v);
     }

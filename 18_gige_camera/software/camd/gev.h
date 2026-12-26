@@ -43,6 +43,7 @@
 #define GEV_STATUS_BAD_ALIGNMENT    0x8005
 #define GEV_STATUS_ACCESS_DENIED    0x8006
 #define GEV_STATUS_BUSY             0x8007
+#define GEV_STATUS_ERROR            0x8FFF
 
 /* ── Bootstrap registers ──────────────────────────────────────────────────── */
 #define BS_SIZE                 0x10000

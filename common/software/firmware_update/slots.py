@@ -85,7 +85,8 @@ class SlotManager:
         self.active_link = os.path.join(self.root, "active")
         self.lock = threading.Lock()           # one update at a time
         self.step = ""                         # what an update is doing, for status()
-        self.last_result = None                # how the last one ended, for who did not wait
+        self.last_result = None                # how the last one ended, for who did not wait:
+        self.finished = 0                      # its number says whether it is a new one
         for slot in SLOTS:
             os.makedirs(self.folder(slot), exist_ok=True)
         self.state = self._load_state()
@@ -222,8 +223,9 @@ class SlotManager:
             return dict(self._result("busy", []), ok=False, reason="another update is under way")
         try:
             result = self._apply(package)
-            self.last_result = {k: result.get(k) for k in ("status", "failed_stage", "reason",
-                                                           "active_version")}
+            self.finished += 1
+            self.last_result = dict(number=self.finished, **{k: result.get(k) for k in (
+                "status", "failed_stage", "reason", "active_version")})
             return result
         finally:
             self.step = ""

@@ -18,6 +18,7 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 
+import firmware
 import genicam
 import gev
 import viewer
@@ -111,6 +112,10 @@ class CamdTest(unittest.TestCase):
                         "PayloadSize", "AcquisitionMode", "AcquisitionStart",
                         "AcquisitionStop", "AcquisitionFrameRate", "TestPattern",
                         "CaptureOverflows", "CaptureBadFrames", *gev.FEATURES,
+                        "FileSelector", "FileOperationSelector", "FileOperationExecute",
+                        "FileOpenMode", "FileAccessBuffer", "FileAccessOffset",
+                        "FileAccessLength", "FileOperationStatus", "FileOperationResult",
+                        "FileSize", "FirmwareInstall",
                         "GevSCPSPacketSize", "TLParamsLocked", "DeviceVendorName",
                         "DeviceModelName", "DeviceSerialNumber", "Device"):
             self.assertIn(feature, names)
@@ -458,6 +463,15 @@ class CamdTest(unittest.TestCase):
         finally:
             cam.close()
             self.cam.take_control()
+
+    def test_files_without_an_update_service(self):
+        """The camera says so before a package is sent. The rest is in test_camera_update.py."""
+        with self.assertRaisesRegex(firmware.FirmwareError, "without its update service"):
+            firmware.read_status(firmware.Files(self.cam))
+        self.assertFalse(firmware.Files(self.cam).open(firmware.FIRMWARE_UPDATE, firmware.MODE_WRITE))
+        data = bytes(range(256)) * 8                       # several packets
+        self.cam.write_mem(gev.REG["FILE_BUFFER"], data)
+        self.assertEqual(self.cam.read_mem(gev.REG["FILE_BUFFER"], len(data)), data)
 
     def test_image_registers_busy_while_acquiring(self):
         rx = gev.Gvsp("127.0.0.1")

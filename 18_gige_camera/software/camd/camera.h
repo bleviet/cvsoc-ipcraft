@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "ae.h"
+#include "file_access.h"
 #include "gev.h"
 
 /* ── Device-specific registers (described by genicam/cvsoc_camera.xml) ────── */
@@ -65,7 +66,19 @@
 #define REG_SENSOR_PIXEL_CLOCK  0x0001009C  /* RO float, Hz; 0: no sensor */
 #define REG_FPGA_AVAILABLE      0x000100A0  /* RO, 1: there are registers at FPGA_ADDR */
 #define REG_CAPTURE_FRAMES      0x000100A4  /* RO: pictures from the sensor, also without a stream */
-#define REG_LAST                REG_CAPTURE_FRAMES
+/* Files (file_access.h). The names are those of the GenICam standard. */
+#define REG_FILE_SELECTOR       0x000100A8  /* enum file_selector */
+#define REG_FILE_OPERATION      0x000100AC  /* enum file_operation */
+#define REG_FILE_EXECUTE        0x000100B0  /* write 1; done when the ack arrives */
+#define REG_FILE_OPEN_MODE      0x000100B4  /* enum file_open_mode */
+#define REG_FILE_OFFSET         0x000100B8
+#define REG_FILE_LENGTH         0x000100BC
+#define REG_FILE_STATUS         0x000100C0  /* RO, enum file_status */
+#define REG_FILE_RESULT         0x000100C4  /* RO: bytes read or written */
+#define REG_FILE_SIZE           0x000100C8  /* RO */
+#define REG_FIRMWARE_INSTALL    0x000100CC  /* write 1: install FirmwareUpdate */
+#define REG_FILE_BUFFER         0x00040000  /* FILE_BUFFER_SIZE bytes */
+#define REG_LAST                REG_FIRMWARE_INSTALL
 
 /* The registers of the FPGA cores, read-only: writing them would go around the limits of
  * the settings above. The offset is that of qsys/system.tcl; IPCraft describes them
@@ -159,6 +172,7 @@ struct cam_identity {
     const uint8_t *xml;
     size_t   xml_len;
     const char *xml_name;
+    const char *update_socket;         /* of the update service */
 };
 
 struct frame_source;
@@ -186,6 +200,7 @@ struct camera {
 
     struct frame_source *src;          /* frame-rate limit, capture counters, controls */
     struct sensor_controls controls;   /* only if the source has none of its own */
+    struct file_access files;          /* for the GVCP thread, not behind `lock` */
 };
 
 void     cam_init(struct camera *c, const struct cam_identity *id);

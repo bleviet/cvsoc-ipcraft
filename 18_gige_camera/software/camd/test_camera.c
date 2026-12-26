@@ -43,6 +43,7 @@ int main(void)
         .manufacturer = "m", .model = "m", .version = "v", .info = "i", .serial = "s",
         .sensor_width = 640, .sensor_height = 480, .max_packet_size = 1500,
         .xml = xml, .xml_len = sizeof(xml), .xml_name = "x.xml",
+        .update_socket = "/nonexistent/socket",
     };
     struct frame_source fpga = { .name = "fake", .paced = 1, .read_fpga = fake_read,
                                  .counters = fake_counters };
@@ -74,6 +75,17 @@ int main(void)
     CHECK(cam_read(&c, REG_CAPTURE_OVERFLOWS, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 2);
     CHECK(cam_read(&c, REG_CAPTURE_BAD_FRAMES, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 3);
     CHECK(cam_write_reg(&c, REG_CAPTURE_FRAMES, 1, &peer) == GEV_STATUS_WRITE_PROTECT);
+
+    /* Files: no update service here, so nothing can be sent or installed */
+    CHECK(cam_write_reg(&c, REG_FILE_OPEN_MODE, FILE_MODE_WRITE, &peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_reg(&c, REG_FILE_EXECUTE, 1, &peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_read(&c, REG_FILE_STATUS, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == FILE_FAILURE);
+    CHECK(cam_write_reg(&c, REG_FIRMWARE_INSTALL, 1, &peer) == GEV_STATUS_ERROR);
+    CHECK(cam_write_reg(&c, REG_FILE_SIZE, 1, &peer) == GEV_STATUS_WRITE_PROTECT);
+    CHECK(cam_write_reg(&c, REG_FILE_LENGTH, FILE_BUFFER_SIZE + 1, &peer) == GEV_STATUS_INVALID_PARAMETER);
+    put_be32(b, 0x01020304);
+    CHECK(cam_write_mem(&c, REG_FILE_BUFFER + FILE_BUFFER_SIZE - 4, b, 4, &peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_mem(&c, REG_FILE_BUFFER + FILE_BUFFER_SIZE - 4, b, 8, &peer) == GEV_STATUS_INVALID_ADDRESS);
 
     /* A camera without an FPGA */
     cam_attach_source(&c, &sim);

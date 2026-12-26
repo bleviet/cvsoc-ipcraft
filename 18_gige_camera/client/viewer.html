@@ -228,6 +228,23 @@
   .reg dd.text { grid-column: 1 / 3; color: var(--muted); }
   #regNote { padding: 14px 0; color: var(--muted); }
 
+  /* Firmware: the version in the header opens the dialog */
+  #firmwareBtn { padding: 6px 12px; font-size: 12.5px; white-space: nowrap; }
+  #firmware { width: min(460px, calc(100vw - 32px)); padding: 20px; color: var(--text); background: var(--bg-card);
+              border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+  #firmware::backdrop { background: rgba(0,0,0,0.5); }
+  #firmware h2 { margin: 0 0 12px; font: 700 1.15rem/1.3 var(--display); letter-spacing: -0.02em; }
+  #firmware dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0 0 14px; }
+  #firmware dt { color: var(--muted); }
+  #firmware dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  #firmware input[type=file] { width: 100%; margin-top: 4px; }
+  #firmware progress { display: block; width: 100%; height: 8px; margin: 14px 0 0; accent-color: var(--accent); }
+  #firmware progress[hidden], #fwChoose[hidden] { display: none; }
+  #fwMessage { min-height: 1.6em; margin: 10px 0 0; }
+  #fwMessage.good { color: var(--good); }
+  #fwMessage.bad { color: var(--bad); }
+  #firmware .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
   /* The region, to scale */
   #regionMap { --map: 128px; --ar: 1.333; position: relative; width: 100%; max-width: calc(var(--map) * var(--ar));
                margin: 10px auto 0; border-radius: 10px;
@@ -399,6 +416,7 @@
   <span class="where" id="where"></span>
   <span class="spacer"></span>
   <span class="status" role="status"><span class="dot"></span><span id="statusText">Connecting</span></span>
+  <button id="firmwareBtn" aria-haspopup="dialog" title="Version of the camera, and updates">Firmware</button>
   <button id="themeBtn" class="icon" aria-label="Light or dark theme" title="Light or dark theme" aria-pressed="false">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.2 5.2l1.8 1.8M17 17l1.8 1.8M5.2 18.8 7 17M17 7l1.8-1.8"/></svg>
   </button>
@@ -656,6 +674,27 @@
     <div class="cmd"><code id="cmdStart"></code><button type="button" data-copy="cmdStart">Copy</button></div>
   </div>
 </section>
+
+<dialog id="firmware" aria-labelledby="fwTitle">
+  <h2 id="fwTitle">Firmware of the camera</h2>
+  <dl>
+    <dt>Running</dt><dd id="fwRunning">–</dd>
+    <dt>In the other slot</dt><dd id="fwOther">–</dd>
+    <dt id="fwNewLabel" hidden>New</dt><dd id="fwNew" hidden></dd>
+  </dl>
+  <div id="fwChoose">
+    <label for="fwFile">Update package, for example build/firmware/camera-0.4.0.tar</label>
+    <input type="file" id="fwFile" accept=".tar">
+    <p class="note">The camera installs only packages with the right signature. It is away for some seconds, and its settings
+      return to their start values. If the new version does not work, the old one comes back.</p>
+  </div>
+  <progress id="fwProgress" max="100" value="0" aria-label="Progress of the update" hidden></progress>
+  <p id="fwMessage" role="status"></p>
+  <div class="buttons">
+    <button type="button" id="fwClose">Close</button>
+    <button type="button" id="fwInstall" class="action primary" disabled>Install</button>
+  </div>
+</dialog>
 
 <section id="registers" aria-label="Registers of the FPGA" hidden>
   <div class="regTop">
@@ -1098,18 +1137,23 @@ function sparkline(top) {
 
 function show(s) {
   state = s;
+  showUpdate(s.firmware);
+  const updating = firmware.running;
   const c = s.config, st = s.stats;
   $("model").textContent = `${s.camera.manufacturer} ${s.camera.model}`.trim();
   $("where").textContent = `${s.camera.host} · serial ${s.camera.serial || "none"}`;
   document.title = `${s.camera.model} viewer`;
   const live = s.streaming && st.fps > 0;
-  if (!s.online) setStatus("bad", "Camera not answering");
+  if (updating && !live) setStatus("wait", "Update under way");
+  else if (!s.online) setStatus("bad", "Camera not answering");
   else if (live) setStatus("live", "Live");
   else if (s.streaming) setStatus("wait", "Waiting for frames");
   else setStatus("off", "Stopped");
-  $("emptyTitle").textContent = !s.online ? "Camera not answering"
+  $("firmwareBtn").textContent = !updating ? `Firmware ${s.camera.device_version.replace(/^camd /, "")}`
+                               : s.firmware.phase === "sending" ? `Updating ${s.firmware.percent} %` : "Updating";
+  $("emptyTitle").textContent = updating ? "The camera restarts with its new version" : !s.online ? "Camera not answering"
                               : s.streaming ? "Waiting for the first frame" : "Stream stopped";
-  $("emptyHint").textContent = !s.online ? "Check the cable and that camd is running on the board."
+  $("emptyHint").textContent = updating ? "The picture comes back by itself." : !s.online ? "Check the cable and that camd is running on the board."
                              : s.streaming ? "Frames appear here as soon as they arrive."
                              : "Press Start, or the space bar.";
   $("startStop").textContent = s.streaming ? "Stop stream" : "Start stream";
@@ -1143,7 +1187,7 @@ function show(s) {
     $("message").textContent = `Not applied: ${s.error}.`;
     errorUntil = Date.now() + 6000;
   } else if (Date.now() > errorUntil) {
-    $("message").textContent = s.hint;
+    $("message").textContent = updating ? "" : s.hint;
   }
   if (!formLoaded) { loadForm(c); formLoaded = true; }
   loadControls(s.controls);
@@ -1236,7 +1280,7 @@ async function apply() {
 }
 
 async function post(path, body) {
-  const actions = document.querySelectorAll("button.action");
+  const actions = document.querySelectorAll(".cta button.action");
   for (const b of actions) b.disabled = true;
   document.body.classList.add("busy");
   quietUntil = Infinity;
@@ -1492,6 +1536,64 @@ function toggleRegisters(on) {
 }
 $("registersBtn").onclick = () => toggleRegisters(!registers.on);
 $("regFilter").oninput = filterRegisters;
+
+// ── Firmware: the page only passes the package on. The camera checks it and reports.
+const firmware = {running: false};
+function firmwareMessage(text, kind = "") {
+  $("fwMessage").textContent = text;
+  $("fwMessage").className = kind;
+}
+function showUpdate(f) {                 // a part of every state: phase, percent, message
+  const running = f.phase === "sending" || f.phase === "installing";
+  const ended = firmware.running && !running;
+  firmware.running = running;
+  $("fwProgress").hidden = !running;
+  $("fwChoose").hidden = running;
+  if (running) {
+    if (f.phase === "sending") $("fwProgress").value = f.percent;
+    else $("fwProgress").removeAttribute("value");       // no end in sight: a moving bar
+    $("fwInstall").disabled = true;
+    firmwareMessage(f.phase === "sending" ? `${f.message}: ${f.percent} %` : f.message);
+  }
+  if (ended) {
+    formLoaded = false;                  // the camera starts with its own settings
+    $("fwFile").value = "";
+    askFirmware("/api/firmware");
+    if (!$("firmware").open) $("firmware").showModal();
+  }
+}
+function showFirmware(f) {
+  const c = f.camera, chosen = f.package;
+  $("fwRunning").textContent = c ? [c.active_version, c.active_description].filter(Boolean).join(" · ")
+                                 : state ? state.camera.device_version : "–";
+  $("fwOther").textContent = c ? c.standby_version || "nothing yet" : "–";
+  $("fwNewLabel").hidden = $("fwNew").hidden = !chosen;
+  if (chosen) $("fwNew").textContent = [chosen.version, `${(chosen.size / 1e6).toFixed(1)} MB`, chosen.description].filter(Boolean).join(" · ");
+  $("fwFile").disabled = !c;
+  $("fwInstall").disabled = !c || !chosen || firmware.running;
+  if (f.error) firmwareMessage(`${f.error[0].toUpperCase()}${f.error.slice(1)}.`, "bad");
+  else if (f.phase === "done" || f.phase === "failed") firmwareMessage(f.message, f.phase === "done" ? "good" : "bad");
+  else if (!c && f.note) firmwareMessage(`No updates from here: ${f.note}. Put it on the board with make install-firmware BOARD=${state ? state.camera.host : "…"}`);
+  else if (!firmware.running) firmwareMessage("");
+}
+async function askFirmware(path, options) {
+  try {
+    showFirmware(await (await fetch(path, options)).json());
+  } catch (e) {
+    firmwareMessage("viewer.py does not answer.", "bad");
+  }
+}
+$("firmwareBtn").onclick = () => { $("firmware").showModal(); askFirmware("/api/firmware"); };
+$("fwClose").onclick = () => $("firmware").close();
+$("fwFile").onchange = () => {
+  const file = $("fwFile").files[0];
+  $("fwInstall").disabled = true;
+  if (file) askFirmware("/api/firmware/package", {method: "POST", body: file});
+};
+$("fwInstall").onclick = async () => {
+  $("fwInstall").disabled = true;
+  await askFirmware("/api/firmware/install", {method: "POST"});
+};
 
 for (const b of document.querySelectorAll("[data-copy]"))
   b.onclick = async () => {
@@ -1791,7 +1893,7 @@ $("histoBtn").onclick = () => { histo.on = !histo.on; localStorage.setItem("hist
 
 // ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, R the registers, C hides the controls.
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
+  if ($("firmware").open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
   const key = e.key.toLowerCase();
   const button = key === " " ? "startStop" : key === "f" ? "fitBtn" : key === "m" ? "mirrorBtn"
                : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "r" ? "registersBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;

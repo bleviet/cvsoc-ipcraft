@@ -16,10 +16,10 @@ CPPFLAGS += $(addprefix -I,$(CAM_IP) ../cam_buffers)
 # Another version than that in camd.c, for an update package
 CPPFLAGS += $(if $(CAMD_VERSION),'-DCAMD_VERSION="$(CAMD_VERSION)"')
 
-SRCS = adv7513.c ae.c camd.c camera.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
-       source_fpga.c source_sim.c xml_blob.c
+SRCS = adv7513.c ae.c camd.c camera.c file_access.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
+       source_fpga.c source_sim.c update_service.c xml_blob.c
 HDRS = ../cam_buffers/cam_buffers.h adv7513.h $(wildcard $(addsuffix /*.h,$(CAM_IP))) \
-       ae.h camera.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h util.h
+       ae.h camera.h file_access.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h update_service.h util.h
 XML  = genicam/cvsoc_camera.xml
 XML_CORES = $(foreach c,$(CORES),$(IP)/$(c)/sw/$(c)_genicam.xml)
 
@@ -49,9 +49,10 @@ $(OUT)/test_ae: test_ae.c ae.c ae.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -o $@ test_ae.c ae.c $(LDFLAGS) -lm
 
-$(OUT)/test_camera: test_camera.c camera.c ae.c camera.h source.h gev.h util.h ae.h
+$(OUT)/test_camera: test_camera.c camera.c ae.c file_access.c update_service.c camera.h source.h \
+                    gev.h util.h ae.h file_access.h update_service.h
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -pthread -o $@ test_camera.c camera.c ae.c $(LDFLAGS) -lm
+	$(CC) $(CFLAGS) -pthread -o $@ test_camera.c camera.c ae.c file_access.c update_service.c $(LDFLAGS) -lm
 
 clean:
 	rm -rf build

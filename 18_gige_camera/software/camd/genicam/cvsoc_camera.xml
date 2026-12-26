@@ -15,7 +15,7 @@
     SchemaMinorVersion="1"
     SchemaSubMinorVersion="0"
     MajorVersion="0"
-    MinorVersion="4"
+    MinorVersion="5"
     SubMinorVersion="0"
     ProductGuid="8D3F6C1A-2B4E-4F7A-9C11-5E0A7B3D2F01"
     VersionGuid="5B0F2D17-93C8-4A6E-B1D4-7E2A9C5F3B04"
@@ -30,6 +30,7 @@
     <pFeature>AnalogControl</pFeature>
     <pFeature>MonitorControl</pFeature>
     <pFeature>TransportLayerControl</pFeature>
+    <pFeature>FileAccessControl</pFeature>
     <pFeature>FpgaRegisters</pFeature>
   </Category>
 
@@ -859,6 +860,196 @@
     <Address>0x10038</Address>
     <Length>4</Length>
     <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <!-- ── FileAccessControl: signed updates (file_access.h) ────────────── -->
+  <Category Name="FileAccessControl" NameSpace="Standard">
+    <pFeature>FileSelector</pFeature>
+    <pFeature>FileOperationSelector</pFeature>
+    <pFeature>FileOperationExecute</pFeature>
+    <pFeature>FileOpenMode</pFeature>
+    <pFeature>FileAccessBuffer</pFeature>
+    <pFeature>FileAccessOffset</pFeature>
+    <pFeature>FileAccessLength</pFeature>
+    <pFeature>FileOperationStatus</pFeature>
+    <pFeature>FileOperationResult</pFeature>
+    <pFeature>FileSize</pFeature>
+    <pFeature>FirmwareInstall</pFeature>
+  </Category>
+
+  <Enumeration Name="FileSelector" NameSpace="Standard">
+    <ToolTip>FirmwareUpdate: a signed package, write only. FirmwareStatus: the versions, read only.</ToolTip>
+    <EnumEntry Name="FirmwareUpdate" NameSpace="Custom">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="FirmwareStatus" NameSpace="Custom">
+      <Value>1</Value>
+    </EnumEntry>
+    <pValue>FileSelectorReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="FileSelectorReg">
+    <Address>0x100A8</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Enumeration Name="FileOperationSelector" NameSpace="Standard">
+    <ToolTip>What FileOperationExecute does with the selected file.</ToolTip>
+    <EnumEntry Name="Open" NameSpace="Standard">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Close" NameSpace="Standard">
+      <Value>1</Value>
+    </EnumEntry>
+    <EnumEntry Name="Read" NameSpace="Standard">
+      <Value>2</Value>
+    </EnumEntry>
+    <EnumEntry Name="Write" NameSpace="Standard">
+      <Value>3</Value>
+    </EnumEntry>
+    <pValue>FileOperationSelectorReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="FileOperationSelectorReg">
+    <Address>0x100AC</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Command Name="FileOperationExecute" NameSpace="Standard">
+    <ToolTip>Execute the selected operation.</ToolTip>
+    <pValue>FileOperationExecuteReg</pValue>
+    <CommandValue>1</CommandValue>
+  </Command>
+
+  <IntReg Name="FileOperationExecuteReg">
+    <Address>0x100B0</Address>
+    <Length>4</Length>
+    <AccessMode>WO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Enumeration Name="FileOpenMode" NameSpace="Standard">
+    <ToolTip>How Open opens the file.</ToolTip>
+    <EnumEntry Name="Read" NameSpace="Standard">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Write" NameSpace="Standard">
+      <Value>1</Value>
+    </EnumEntry>
+    <pValue>FileOpenModeReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="FileOpenModeReg">
+    <Address>0x100B4</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Register Name="FileAccessBuffer" NameSpace="Standard">
+    <ToolTip>The bytes that Write takes and Read returns.</ToolTip>
+    <Address>0x40000</Address>
+    <Length>65536</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+  </Register>
+
+  <IntReg Name="FileAccessOffset" NameSpace="Standard">
+    <ToolTip>Where in the file Read and Write begin.</ToolTip>
+    <Address>0x100B8</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <IntReg Name="FileAccessLength" NameSpace="Standard">
+    <ToolTip>Number of bytes for Read and Write.</ToolTip>
+    <Address>0x100BC</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Enumeration Name="FileOperationStatus" NameSpace="Standard">
+    <ToolTip>How the last operation ended.</ToolTip>
+    <EnumEntry Name="Success" NameSpace="Standard">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Failure" NameSpace="Standard">
+      <Value>1</Value>
+    </EnumEntry>
+    <pValue>FileOperationStatusReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="FileOperationStatusReg">
+    <Address>0x100C0</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <IntReg Name="FileOperationResult" NameSpace="Standard">
+    <ToolTip>Number of bytes that Read or Write has transferred.</ToolTip>
+    <Address>0x100C4</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <IntReg Name="FileSize" NameSpace="Standard">
+    <ToolTip>Size of the selected file.</ToolTip>
+    <Address>0x100C8</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Command Name="FirmwareInstall" NameSpace="Custom">
+    <ToolTip>Install the package in FirmwareUpdate. The camera restarts, and returns to the old version if the new one does not work.</ToolTip>
+    <pValue>FirmwareInstallReg</pValue>
+    <CommandValue>1</CommandValue>
+  </Command>
+
+  <IntReg Name="FirmwareInstallReg">
+    <Address>0x100CC</Address>
+    <Length>4</Length>
+    <AccessMode>WO</AccessMode>
     <pPort>Device</pPort>
     <Cachable>NoCache</Cachable>
     <Sign>Unsigned</Sign>

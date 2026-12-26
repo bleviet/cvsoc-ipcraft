@@ -171,8 +171,21 @@ the FPGA design, camd and the kernel modules, as in [phase 16](../16_field_updat
 ```bash
 make install-firmware BOARD=192.168.1.100                  # the update service and this version
 make firmware-status  BOARD=192.168.1.100
-make update-firmware  BOARD=192.168.1.100 VERSION=0.3.1    # later: another version
+make update-firmware  BOARD=192.168.1.100 VERSION=0.4.1    # later: another version
 ```
+
+The viewer can do the last step without SSH. `make firmware VERSION=0.4.1` writes the package to `build/firmware/`; the button
+with the version at the top right installs it and shows the result. The picture goes on while the package is sent. Then the
+camera is away for some seconds, and its settings return to their start values. On the command line, with the viewer stopped:
+
+```bash
+python3 client/firmware.py --host 192.168.1.100 install build/firmware/camera-0.4.1.tar     # or: status
+```
+
+Both use the features of the GenICam standard for files (`FileAccessControl`), so other GenICam programs can send
+a package too: write it to the file `FirmwareUpdate`, then execute `FirmwareInstall`. GigE Vision has no login and no encryption.
+Anyone in the network can send a package, but the board installs only those with the right signature,
+and none that is older than the running version.
 
 [`software/update/camera_update.py`](software/update/camera_update.py) says how the camera is stopped, started and checked. The
 rest is shared with phase 16: two slots, signatures, and the way back. An update counts as good only if camd answers and
@@ -184,7 +197,7 @@ card (`/opt/camera`) and the camera starts with Linux. It then replaces the LED 
 only one design can be in the FPGA. To undo that: `rm /etc/init.d/S60camera` on the board, and restart it.
 
 The first package creates the private key `.keys/update.pem`. Keep a copy: the board accepts only updates that this key has
-signed.
+signed. The update service itself is not a part of the package: `install-firmware` renews it.
 
 WSL cannot receive the stream of the board. There, `verify-stream` and `viewer` use the Python of Windows;
 if it is missing, install it on Windows: `winget install astral-sh.uv`, then `uv python install`.

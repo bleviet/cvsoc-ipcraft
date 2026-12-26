@@ -19,7 +19,9 @@
 #                                 (VERSION=1.2.3 for another version than that of camd.c)
 #   make install-firmware BOARD=<ip>   the camera with its update service, in the RAM of
 #                                 the board; PERMANENT=1: on the SD card, starts with it
-#   make update-firmware BOARD=<ip>    send the update to a board that has the service
+#   make update-firmware BOARD=<ip>    send the update to a board that has the service (over
+#                                 SSH; the button in the viewer and client/firmware.py
+#                                 send it over the connection of the camera)
 #   make firmware-status BOARD=<ip>    which versions it has
 #   make sensor-test BOARD=<ip>   check the data lines of the camera
 #                                 (both: PIXCLK_MHZ=96, 48, 32 or 24 for the pixel clock;

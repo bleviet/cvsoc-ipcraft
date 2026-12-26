@@ -126,6 +126,10 @@ it updates:
                  └── CameraProduct   18_gige_camera/software/update/camera_update.py
 ```
 
+In phase 18 two programs use the local socket: `camera_update.py install` for a file that came over SSH, and
+camd for one that came over the connection of the camera. camd (`file_access.c`) does not look into the package. It only
+offers the standard GenICam features for files, and passes the request on.
+
 A new way to send updates is a new front end, a new device is a new `Product`. Neither can go around the
 signature, because only `SlotManager.apply()` writes to a slot.
 

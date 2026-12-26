@@ -29,6 +29,7 @@ WRITE_PROTECT = 0x8004
 BAD_ALIGNMENT = 0x8005
 ACCESS_DENIED = 0x8006
 BUSY = 0x8007
+ERROR = 0x8FFF
 
 BS_CCP, BS_HEARTBEAT, BS_FIRST_URL = 0x0A00, 0x0938, 0x0200
 BS_SCP0, BS_SCPS0, BS_SCDA0, BS_SCSP0 = 0x0D00, 0x0D04, 0x0D18, 0x0D1C
@@ -36,6 +37,7 @@ SCPS_FIRE, SCPS_DO_NOT_FRAGMENT, SCPS_SIZE = 1 << 31, 1 << 30, 0xFFFF   # bits o
 PACKET_SIZE = 1500                                 # fits everywhere
 IP_UDP_OVERHEAD = 28                               # counted in the packet size
 CCP_CONTROL = 0x2
+MAX_WRITEMEM = 536                                 # bytes in one packet
 # Some frames of the largest size, for moments in which the program does not get to read
 # (the viewer also sends the images to the browser)
 RECEIVE_BUFFER = 64 << 20
@@ -54,7 +56,11 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            BALANCE_WHITE_AUTO=0x1007C, BALANCE_RATIO_RED=0x10080, BALANCE_RATIO_BLUE=0x10084,
            HDMI_MODE=0x10088, HDMI_LINEAR=0x1008C, HDMI_MIRROR=0x10090, FOCUS_AID=0x10094,
            FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C, FPGA_AVAILABLE=0x100A0,
-           CAPTURE_FRAMES=0x100A4)
+           CAPTURE_FRAMES=0x100A4,
+           FILE_SELECTOR=0x100A8, FILE_OPERATION=0x100AC, FILE_EXECUTE=0x100B0,
+           FILE_OPEN_MODE=0x100B4, FILE_OFFSET=0x100B8, FILE_LENGTH=0x100BC,
+           FILE_STATUS=0x100C0, FILE_RESULT=0x100C4, FILE_SIZE=0x100C8,
+           FIRMWARE_INSTALL=0x100CC, FILE_BUFFER=0x40000)   # used by firmware.py
 
 # The names of the settings in the GenICam description: name -> (register, type, unit)
 FEATURES = {
@@ -223,6 +229,12 @@ class Gvcp:
         if status != SUCCESS:
             raise GevError(status, f"WRITEREG 0x{addr:x}")
 
+    def write_regs(self, *pairs):
+        """Several (address, value) in one packet, written in this order."""
+        status, _ = self.command(WRITEREG, b"".join(struct.pack(">II", *p) for p in pairs))
+        if status != SUCCESS:
+            raise GevError(status, f"WRITEREG {[hex(a) for a, _ in pairs]}")
+
     def read_float(self, addr):
         return struct.unpack(">f", struct.pack(">I", self.read_reg(addr)))[0]
 
@@ -249,9 +261,11 @@ class Gvcp:
         return out
 
     def write_mem(self, addr, data):
-        status, _ = self.command(WRITEMEM, struct.pack(">I", addr) + data)
-        if status != SUCCESS:
-            raise GevError(status, f"WRITEMEM 0x{addr:x}")
+        for start in range(0, len(data), MAX_WRITEMEM):
+            status, _ = self.command(WRITEMEM, struct.pack(">I", addr + start) +
+                                     data[start:start + MAX_WRITEMEM])
+            if status != SUCCESS:
+                raise GevError(status, f"WRITEMEM 0x{addr + start:x}")
 
     def take_control(self):
         self.write_reg(BS_CCP, CCP_CONTROL)

@@ -25,12 +25,11 @@
 #include "gvcp.h"
 #include "gvsp.h"
 #include "source.h"
+#include "update_service.h"
 #include "util.h"
 
-#ifndef CAMD_VERSION
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
-#define CAMD_VERSION "0.3.0"
-#endif
+#define CAMD_VERSION "0.4.0"
 #endif
 
 extern const unsigned char camd_xml_start[], camd_xml_end[];
@@ -86,6 +85,8 @@ static void usage(const char *argv0)
             "  -H PIXELS    sensor height (default 1944)\n"
             "  -P BYTES     largest GevSCPSPacketSize accepted (default 3796)\n"
             "  -s SERIAL    serial number (default CVSOC-SIM)\n"
+            "  --update-socket PATH  the update service (default\n"
+            "               " UPDATE_SOCKET_DEFAULT ")\n"
             "  -v           log every GVCP command\n",
             argv0, argv0, argv0, AE_TARGET_DEFAULT, GVCP_PORT);
 }
@@ -110,6 +111,7 @@ int main(int argc, char **argv)
         { "pixclk-mhz", required_argument, NULL, 'c' },
         { "dout-slew", required_argument, NULL, 'd' },
         { "sensor-reg", required_argument, NULL, 'R' },
+        { "update-socket", required_argument, NULL, 'U' },
         { "help", no_argument, NULL, 'h' },
         { 0 },
     };
@@ -123,6 +125,7 @@ int main(int argc, char **argv)
         .sensor_width = 2592, .sensor_height = 1944,
         .max_packet_size = 3796,
         .xml_name = "cvsoc_camera.xml",
+        .update_socket = UPDATE_SOCKET_DEFAULT,
     };
     struct streamer streamer;
     struct frame_source *src;
@@ -180,6 +183,7 @@ int main(int argc, char **argv)
         case 'H': id.sensor_height = (uint32_t)atoi(optarg); break;
         case 'P': id.max_packet_size = (uint32_t)atoi(optarg); break;
         case 's': id.serial = optarg; break;
+        case 'U': id.update_socket = optarg; break;
         case 'v': verbose = 1; break;
         default:  usage(argv[0]); return 2;
         }
