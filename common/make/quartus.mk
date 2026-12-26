@@ -105,7 +105,8 @@ else
   ifneq ($(strip $(QUARTUS_VERSION)),$(strip $(QUARTUS_DEFAULT)))
     $(warning Quartus $(QUARTUS_VERSION) not found locally; falling back to Docker image $(DOCKER_IMAGE))
   endif
-  QTOOL = docker run --rm $(DOCKER_RUN_ARGS) --user $$(id -u):$$(id -g) \
+  # HOME: the PLL generator needs a folder where it may write.
+  QTOOL = docker run --rm $(DOCKER_RUN_ARGS) -e HOME=/tmp --user $$(id -u):$$(id -g) \
           -v $(REPO_ROOT):/work \
           $(DOCKER_IMAGE) \
           bash -c 'mkdir -p /work/$(PROJECT_NAME)/build && cd /work/$(PROJECT_NAME)/build && $(1)'

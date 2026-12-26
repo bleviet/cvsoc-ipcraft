@@ -8,6 +8,7 @@
 # (fe80::1%eth0), or:
 #   auto        look for a board on a network cable of this Windows PC
 #   fe80::1%8   an address that `auto` has found: the number is Windows' interface
+#   169.254.1.2 a fixed address for a direct cable
 #
 # Without a router the board has only a link-local IPv6 address, a new one at every
 # start, and WSL2 cannot reach it. Windows can, so a small program there passes the
@@ -75,7 +76,7 @@ fi
 
 if [ "$1" = --relay ]; then
   exec powershell.exe -NoProfile -NonInteractive -Command "
-    \$client = New-Object Net.Sockets.TcpClient([Net.Sockets.AddressFamily]::InterNetworkV6)
+    \$client = New-Object Net.Sockets.TcpClient([Net.IPAddress]::Parse('$2').AddressFamily)
     \$client.NoDelay = \$true
     \$client.Connect('$2', 22)
     \$net = \$client.GetStream()
@@ -89,6 +90,9 @@ for i in "${!args[@]}"; do
   case ${args[i]} in
     root@auto) address=$(find_board) || exit 1 ;;
     root@fe80:*%[0-9]*) address=${args[i]#root@} ;;
+    root@169.254.*)
+      address=${args[i]#root@}
+      command -v powershell.exe >/dev/null || { host=$i; break; } ;;
     root@*) host=$i; break ;;
     *) continue ;;
   esac
