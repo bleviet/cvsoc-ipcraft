@@ -13,6 +13,8 @@ IP      = ../../../ip
 CORES   = cam_frame_writer hdmi_preview temporal_denoise
 CAM_IP  = $(CORES:%=$(IP)/%/sw)
 CPPFLAGS += $(addprefix -I,$(CAM_IP) ../cam_buffers)
+# Another version than that in camd.c, for an update package
+CPPFLAGS += $(if $(CAMD_VERSION),'-DCAMD_VERSION="$(CAMD_VERSION)"')
 
 SRCS = adv7513.c ae.c camd.c camera.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
        source_fpga.c source_sim.c xml_blob.c

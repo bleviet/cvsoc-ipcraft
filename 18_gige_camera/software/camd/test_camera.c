@@ -1,5 +1,5 @@
 /*
- * test_camera.c — host unit test of the window onto the FPGA registers (make check).
+ * test_camera.c — host unit test of the registers that come from the FPGA (make check).
  *
  * A fake source stands for the FPGA: two registers at 0x100, nothing around them.
  */
@@ -29,6 +29,12 @@ static int fake_read(struct frame_source *src, uint32_t offset, uint32_t *value)
     return 0;
 }
 
+static void fake_counters(struct frame_source *src, struct capture_counters *count)
+{
+    (void)src;
+    *count = (struct capture_counters){ .frames = 7, .overflows = 2, .bad_frames = 3 };
+}
+
 int main(void)
 {
     static struct camera c;
@@ -38,7 +44,8 @@ int main(void)
         .sensor_width = 640, .sensor_height = 480, .max_packet_size = 1500,
         .xml = xml, .xml_len = sizeof(xml), .xml_name = "x.xml",
     };
-    struct frame_source fpga = { .name = "fake", .paced = 1, .read_fpga = fake_read };
+    struct frame_source fpga = { .name = "fake", .paced = 1, .read_fpga = fake_read,
+                                 .counters = fake_counters };
     struct frame_source sim = { .name = "sim", .paced = 1 };
     struct sockaddr_in peer = { .sin_family = AF_INET, .sin_port = htons(1) };
     uint8_t b[12];
@@ -62,9 +69,16 @@ int main(void)
     memset(b, 0, sizeof(b));
     CHECK(cam_write_mem(&c, FPGA_ADDR + 0x100, b, 8, &peer) == GEV_STATUS_WRITE_PROTECT);
 
+    /* Each counter in its own register */
+    CHECK(cam_read(&c, REG_CAPTURE_FRAMES, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 7);
+    CHECK(cam_read(&c, REG_CAPTURE_OVERFLOWS, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 2);
+    CHECK(cam_read(&c, REG_CAPTURE_BAD_FRAMES, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 3);
+    CHECK(cam_write_reg(&c, REG_CAPTURE_FRAMES, 1, &peer) == GEV_STATUS_WRITE_PROTECT);
+
     /* A camera without an FPGA */
     cam_attach_source(&c, &sim);
     CHECK(cam_read(&c, REG_FPGA_AVAILABLE, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 0);
+    CHECK(cam_read(&c, REG_CAPTURE_FRAMES, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 0);
     CHECK(cam_read(&c, FPGA_ADDR + 0x100, b, 4, &peer) == GEV_STATUS_INVALID_ADDRESS);
 
     if (!failures)

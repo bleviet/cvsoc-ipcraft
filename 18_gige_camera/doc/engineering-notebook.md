@@ -1169,6 +1169,25 @@ problems (`CaptureOverflows`, `CaptureBadFrames`).
 - Without a board: `camd --sim -p 39561` and
   `python3 client/viewer.py --host 127.0.0.1 --port 39561`.
 
+### Loading another design while the camera runs
+
+Loading the FPGA sometimes stopped the whole board: no network, no console, and even the debugger could not reach
+the memory any more. Only a power cycle helped. Two cases, read over JTAG afterwards:
+
+| Loader | Bridges | FPGA | Stopped when |
+|---|---|---|---|
+| of an older SD card, closes no bridge | open | in reset | the FPGA was reset |
+| closes all bridges first | in reset | old design still running | the bridges were closed |
+
+In both cases camd had ended properly before. But the HDMI core went on reading the frame from the memory: `SHOW = 0` only
+makes the screen black. A read that is cut off, by the reset of the FPGA or of the bridge, never ends, and the bus of the HPS
+waits for it. Whether that happens depends on the moment, so most loads worked.
+
+camd now moves the screen above the frame when it ends (`SRC_Y`), because the core does not read rows outside the frame, and
+waits for the next picture. `camd --stop-fpga` does it for a camd that was killed. The simulation shows both: reads
+without `SHOW`, none with the screen above the frame. On the board, more than 20 loads in a row worked, some of them right after
+`killall -9 camd`.
+
 ### Open (M2)
 
 - **Focus:** better after a first turn by hand (focus measure 1.9 → 2.8),

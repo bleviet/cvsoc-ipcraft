@@ -58,6 +58,7 @@
 #define FPGAMGR_BASE     0xFF706000u
 #define RSTMGR_PAGE      0xFFD05000u
 #define BRGMODRST_OFF    0x01Cu
+#define BRGMODRST_LWH2F  (1u << 1)
 #define BRGMODRST_F2H    (1u << 2)
 #define FPGAMGR_USER_MODE 0x4u
 
@@ -208,7 +209,7 @@ struct fpga {
     pthread_mutex_t shared_lock;
     struct sensor_controls shared;
     double    shared_focus;
-    uint32_t  overflows0, bad0;         /* counters when camd started */
+    struct capture_counters count0;     /* when camd started */
     uint32_t  shutter;                  /* last exposure time written, in the sensor's unit */
     uint32_t  ae_next;                  /* FRAME_COUNT of the next frame to measure */
     int       ae_moving;                /* changed since the last "settled" log */
@@ -1494,12 +1495,13 @@ static float fpga_max_frame_rate(struct frame_source *src, const struct image_cf
     return max < FRAME_RATE_MAX ? (float)(max * 0.9999) : FRAME_RATE_MAX;
 }
 
-static void fpga_counters(struct frame_source *src, uint32_t *overflows, uint32_t *bad)
+static void fpga_counters(struct frame_source *src, struct capture_counters *count)
 {
     struct fpga *f = src->priv;
 
-    *overflows = f->csr[CSR_CAP_OVERFLOWS] - f->overflows0;
-    *bad = f->csr[CSR_BAD_FRAMES] - f->bad0;
+    count->frames = f->csr[CSR_CAP_FRAMES] - f->count0.frames;
+    count->overflows = f->csr[CSR_CAP_OVERFLOWS] - f->count0.overflows;
+    count->bad_frames = f->csr[CSR_BAD_FRAMES] - f->count0.bad_frames;
 }
 
 /* Only inside the cores: Platform Designer does not define what an access between them does. */
@@ -1520,15 +1522,48 @@ static int fpga_read_register(struct frame_source *src, uint32_t offset, uint32_
     return -1;
 }
 
+/* Bring all cores to rest, so that none of them uses the memory. While one does, loading
+ * another design stops the bus of the HPS, and only a power cycle helps. */
+static void stop_cores(struct fpga *f)
+{
+    stop_writer(f);
+    f->csr[CSR_SENSOR_CTRL] = 0;                      /* sensor in reset, unclocked */
+    f->csr[DENOISE_CTRL] = 0;
+    if (f->csr[HDMI_ID] == HDMI_ID_VALUE) {
+        /* Without SHOW the core still reads the frame and shows black. Only rows outside
+         * the frame are not read, so move the whole screen above it. */
+        f->csr[HDMI_CTRL] = 0;
+        f->csr[HDMI_SRC_Y] = (uint32_t)-HDMI_HEIGHT;
+    }
+    sleep_ms(50);                                     /* takes effect with the next picture */
+}
+
+int source_fpga_stop(void)
+{
+    volatile uint32_t *rst = map_phys(RSTMGR_PAGE, 4096);
+    struct fpga f = { 0 };
+    uint32_t closed;
+
+    if (!rst)
+        return 1;
+    closed = rst[BRGMODRST_OFF / 4] & BRGMODRST_LWH2F;
+    munmap((void *)rst, 4096);
+    if (closed || !fpga_ready())
+        return 0;                                     /* nothing runs that we could reach */
+    f.csr = map_phys(LW_BRIDGE_BASE, 4096);
+    if (!f.csr)
+        return 1;
+    if (f.csr[CSR_ID] == CAM_ID)
+        stop_cores(&f);
+    munmap((void *)f.csr, 4096);
+    return 0;
+}
+
 static void fpga_close(struct frame_source *src)
 {
     struct fpga *f = src->priv;
 
-    stop_writer(f);
-    f->csr[CSR_SENSOR_CTRL] = 0;                      /* sensor in reset, unclocked */
-    f->csr[DENOISE_CTRL] = 0;
-    if (f->hdmi)
-        f->csr[HDMI_CTRL] = 0;
+    stop_cores(f);
     munmap((void *)f->fb, f->fb_size);
     if (f->fb_fd >= 0)
         close(f->fb_fd);
@@ -1586,8 +1621,10 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         fprintf(stderr, "camd: no MT9P001 on I2C (is the D5M on JP1?); "
                 "test patterns only\n");
     }
-    f->overflows0 = f->csr[CSR_CAP_OVERFLOWS];
-    f->bad0 = f->csr[CSR_BAD_FRAMES];
+    f->count0 = (struct capture_counters){
+        .frames = f->csr[CSR_CAP_FRAMES], .overflows = f->csr[CSR_CAP_OVERFLOWS],
+        .bad_frames = f->csr[CSR_BAD_FRAMES],
+    };
 
     if (f->csr[HDMI_ID] == HDMI_ID_VALUE) {
         f->hdmi = 1;

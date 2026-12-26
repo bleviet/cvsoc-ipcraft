@@ -235,7 +235,7 @@ static uint16_t read_control(const struct camera *c, uint32_t addr, uint32_t *v)
 
 static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
 {
-    uint32_t overflows = 0, bad = 0;
+    struct capture_counters count = { 0 };
 
     if (addr < BS_SIZE) {
         *v = bs_get(c, addr);
@@ -281,11 +281,13 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
     case REG_GAMMA_SRGB:       *v = c->img.srgb; break;
     case REG_NOISE_REDUCTION:  *v = c->img.noise_reduction; break;
     case REG_FPGA_AVAILABLE:   *v = c->src && c->src->read_fpga; break;
+    case REG_CAPTURE_FRAMES:
     case REG_CAPTURE_OVERFLOWS:
     case REG_CAPTURE_BAD_FRAMES:
         if (c->src && c->src->counters)
-            c->src->counters(c->src, &overflows, &bad);
-        *v = addr == REG_CAPTURE_OVERFLOWS ? overflows : bad;
+            c->src->counters(c->src, &count);
+        *v = addr == REG_CAPTURE_FRAMES ? count.frames :
+             addr == REG_CAPTURE_OVERFLOWS ? count.overflows : count.bad_frames;
         break;
     default:                   return read_control(c, addr, v);
     }
@@ -609,6 +611,7 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_FOCUS_MEASURE:
     case REG_SENSOR_PIXEL_CLOCK:
     case REG_FPGA_AVAILABLE:
+    case REG_CAPTURE_FRAMES:
         return GEV_STATUS_WRITE_PROTECT;
     }
 

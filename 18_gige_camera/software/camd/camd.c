@@ -28,7 +28,9 @@
 #include "util.h"
 
 #ifndef CAMD_VERSION
-#define CAMD_VERSION "0.2.0"
+#ifndef CAMD_VERSION                    /* make firmware VERSION=... */
+#define CAMD_VERSION "0.3.0"
+#endif
 #endif
 
 extern const unsigned char camd_xml_start[], camd_xml_end[];
@@ -48,11 +50,14 @@ static void usage(const char *argv0)
     fprintf(stderr,
             "Usage: %s --sim|--fpga [options]\n"
             "       %s --sensor-test\n"
+            "       %s --stop-fpga\n"
             "  --sim        software test-pattern source (no FPGA)\n"
             "  --fpga       frames from cam_frame_writer in reserved DDR: the D5M\n"
             "               sensor (TestPattern Off) or the FPGA test patterns\n"
             "  --sensor-test  check the D5M pixel bus with the sensor's test\n"
             "               patterns (sampling phase margin, data lines), then exit\n"
+            "  --stop-fpga  bring the cores in the FPGA to rest, then exit: before\n"
+            "               another design is loaded, if camd was killed\n"
             "  --pixclk-mhz N  sensor pixel clock: 96, 48, 32 or 24 (default: 96, or\n"
             "               32 or 24 if the pixel bus is not sampled cleanly, as with\n"
             "               the D5M on a cable)\n"
@@ -82,7 +87,7 @@ static void usage(const char *argv0)
             "  -P BYTES     largest GevSCPSPacketSize accepted (default 3796)\n"
             "  -s SERIAL    serial number (default CVSOC-SIM)\n"
             "  -v           log every GVCP command\n",
-            argv0, argv0, AE_TARGET_DEFAULT, GVCP_PORT);
+            argv0, argv0, argv0, AE_TARGET_DEFAULT, GVCP_PORT);
 }
 
 int main(int argc, char **argv)
@@ -101,6 +106,7 @@ int main(int argc, char **argv)
         { "hdmi-mirror", no_argument, NULL, 'M' },
         { "hdmi", required_argument, NULL, 'D' },
         { "sensor-test", no_argument, NULL, 'T' },
+        { "stop-fpga", no_argument, NULL, 'X' },
         { "pixclk-mhz", required_argument, NULL, 'c' },
         { "dout-slew", required_argument, NULL, 'd' },
         { "sensor-reg", required_argument, NULL, 'R' },
@@ -162,6 +168,7 @@ int main(int argc, char **argv)
             }
             break;
         case 'T': sensor_test = 1; break;
+        case 'X': return source_fpga_stop();
         case 'c': sensor.pixclk_hz = atof(optarg) * 1e6; break;
         case 'd': sensor.dout_slew = atoi(optarg) & 7; break;
         case 'R':
@@ -208,10 +215,10 @@ int main(int argc, char **argv)
     }
     cam_attach_source(&cam, src);
     fd = gvcp_open((uint16_t)port);
-    if (fd < 0)
+    if (fd < 0 || streamer_start(&streamer, &cam, src, verbose) < 0) {
+        src->close(src);
         return 1;
-    if (streamer_start(&streamer, &cam, src, verbose) < 0)
-        return 1;
+    }
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);

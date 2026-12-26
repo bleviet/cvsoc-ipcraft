@@ -163,6 +163,29 @@ description, and every GigE Vision client can read it from the camera.
 
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
+### Updates
+
+`load-fpga`, `load-driver` and `run-camd` are for development. For a camera that is in use there is one signed package with
+the FPGA design, camd and the kernel modules, as in [phase 16](../16_field_update/README.md):
+
+```bash
+make install-firmware BOARD=192.168.1.100                  # the update service and this version
+make firmware-status  BOARD=192.168.1.100
+make update-firmware  BOARD=192.168.1.100 VERSION=0.3.1    # later: another version
+```
+
+[`software/update/camera_update.py`](software/update/camera_update.py) says how the camera is stopped, started and checked. The
+rest is shared with phase 16: two slots, signatures, and the way back. An update counts as good only if camd answers and
+everything still works that worked before: the sensor, and the pictures that arrive from it. Otherwise the old version comes
+back by itself.
+
+`install-firmware` puts the service into the RAM of the board, so a restart removes it. With `PERMANENT=1` it goes to the SD
+card (`/opt/camera`) and the camera starts with Linux. It then replaces the LED programs of the image, because
+only one design can be in the FPGA. To undo that: `rm /etc/init.d/S60camera` on the board, and restart it.
+
+The first package creates the private key `.keys/update.pem`. Keep a copy: the board accepts only updates that this key has
+signed.
+
 WSL cannot receive the stream of the board. There, `verify-stream` and `viewer` use the Python of Windows;
 if it is missing, install it on Windows: `winget install astral-sh.uv`, then `uv python install`.
 

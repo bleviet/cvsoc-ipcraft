@@ -15,6 +15,12 @@
 #                                 values; build/host/camd --help lists them)
 #   make load-driver BOARD=<ip>   faster access to the images, before run-camd. Needs the
 #                                 kernel of the board's image, built here (KERNEL=<folder>)
+#   make firmware                 pack design, program and driver into a signed update
+#                                 (VERSION=1.2.3 for another version than that of camd.c)
+#   make install-firmware BOARD=<ip>   the camera with its update service, in the RAM of
+#                                 the board; PERMANENT=1: on the SD card, starts with it
+#   make update-firmware BOARD=<ip>    send the update to a board that has the service
+#   make firmware-status BOARD=<ip>    which versions it has
 #   make sensor-test BOARD=<ip>   check the data lines of the camera
 #                                 (both: PIXCLK_MHZ=96, 48, 32 or 24 for the pixel clock;
 #                                 without it 96, or slower if the camera needs it)
@@ -32,9 +38,11 @@ SYSTEM := hps_system
 include ../common/make/hps_system.mk
 include ../common/make/board-ssh.mk
 include ../common/make/linux_debug.mk
+include ../common/make/firmware_update.mk
 
 .DEFAULT_GOAL := test
-.PHONY: host app-cross test sim viewer verify-stream load-fpga driver load-driver run-camd sensor-test deploy-spike probe-mtu sweep
+.PHONY: host app-cross test sim viewer verify-stream load-fpga driver loader load-driver run-camd sensor-test deploy-spike probe-mtu sweep \
+        firmware install-firmware update-firmware firmware-status
 
 PROGRAMS = camd spike
 DEBUG_LDFLAGS = -static
@@ -47,9 +55,10 @@ app-cross:
 	$(call SWTOOL,$(foreach p,$(PROGRAMS),make -C software/$(p) CC=arm-linux-gnueabihf-gcc \
 	  LDFLAGS=-static OUT=/work/$(PHASE)/build/arm &&) true)
 
-test: host
+test: host test-update-library
 	$(MAKE) -C software/camd OUT=$(CURDIR)/build/host check
 	python3 client/test_camd.py
+	python3 software/update/test_camera_update.py
 	python3 client/test_spike.py
 
 sim: host
@@ -84,27 +93,32 @@ STOP_CAMD = killall camd 2>/dev/null; n=0; while killall -0 camd 2>/dev/null; do
 	  test $$n -lt 50 || { echo "Error: camd does not stop" >&2; exit 1; }; \
 	  sleep 0.2; n=$$((n+1)); done
 
-# The server for the LEDs writes to address 0 of the bridge, where the ID of the
-# camera core is in this design. So stop it first. The file stays in the RAM of the
-# board: the kernel looks in firmware_class/parameters/path before /lib/firmware.
-load-fpga: $(RBF)
-	$(REQUIRE_BOARD)
-	$(call SEND,$(RBF),/tmp/cam.rbf)
-	$(SSH) 'for s in /etc/init.d/S4*led*; do test -x $$s && $$s stop; done; $(STOP_CAMD); \
-	  printf /tmp > /sys/module/firmware_class/parameters/path; \
-	  rmmod fpga_load 2>/dev/null; modprobe fpga_load firmware=cam.rbf && \
-	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564334 is right)"'
-
-# The driver software/cam_buffers, for the kernel that one of the Linux phases has built
+# The driver software/cam_buffers and the loader of FPGA designs, for the kernel that one of the Linux phases has built
 KERNEL       ?= $(patsubst %/Module.symvers,%,$(firstword $(wildcard \
                   $(REPO_ROOT)/1*/build/buildroot/build/linux-[0-9]*/Module.symvers)))
 KERNEL_CROSS ?= $(abspath $(KERNEL)/../../host/bin)/arm-linux-
 
-driver:
+# The server for the LEDs writes to address 0 of the bridge, where the ID of the
+# camera core is in this design. So stop it first. The file stays in the RAM of the
+# board: the kernel looks in firmware_class/parameters/path before /lib/firmware.
+load-fpga: $(RBF) app-cross $(if $(KERNEL),loader)
+	$(REQUIRE_BOARD)
+	$(SEND_CAMD)
+	$(call SEND,$(RBF),/tmp/cam.rbf)
+	$(if $(KERNEL),$(call SEND,build/loader/fpga_load.ko,/tmp/fpga_load.ko))
+	$(SSH) 'for s in /etc/init.d/S4*led*; do test -x $$s && $$s stop; done; $(STOP_CAMD); \
+	  printf /tmp > /sys/module/firmware_class/parameters/path; \
+	  chmod +x /tmp/camd && /tmp/camd --stop-fpga || exit 1; \
+	  rmmod fpga_load 2>/dev/null; \
+	  { $(if $(KERNEL),insmod /tmp/fpga_load.ko firmware=cam.rbf,false) || modprobe fpga_load firmware=cam.rbf; } && \
+	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564334 is right)"'
+
+driver loader: software-modules = $(if $(filter loader,$@),$(REPO_ROOT)/common/software/linux/fpga_load,software/cam_buffers)
+driver loader:
 	@test -n '$(KERNEL)' || { echo "No kernel found. Build one (make -C ../10_linux_led buildroot) or name its folder: KERNEL=<folder>" >&2; exit 1; }
-	mkdir -p build/driver
-	cp software/cam_buffers/* build/driver/
-	$(MAKE) -C '$(KERNEL)' M='$(CURDIR)/build/driver' ARCH=arm CROSS_COMPILE='$(KERNEL_CROSS)' modules
+	mkdir -p build/$@
+	cp $(software-modules)/* build/$@/
+	$(MAKE) -C '$(KERNEL)' M='$(CURDIR)/build/$@' ARCH=arm CROSS_COMPILE='$(KERNEL_CROSS)' modules
 
 load-driver: driver
 	$(REQUIRE_BOARD)
@@ -144,6 +158,56 @@ run-camd: app-cross
 	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) $(CAMD_ARGS) > /tmp/camd.log 2>&1 & \
 	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 60; do sleep 1; n=$$((n+1)); done; \
 	  cat /tmp/camd.log; grep -q "GVCP on UDP" /tmp/camd.log || { echo "Error: camd did not start" >&2; exit 1; }'
+
+# ── Updates ──────────────────────────────────────────────────────────────────
+# Design, program and driver in one signed package (common/make/firmware_update.mk)
+VERSION ?= $(shell sed -n 's/^#define CAMD_VERSION "\(.*\)"/\1/p' software/camd/camd.c)
+FIRMWARE       = build/firmware/camera-$(VERSION).tar
+FIRMWARE_FILES = $(RBF) build/firmware/$(VERSION)/camd build/driver/cam_buffers.ko build/loader/fpga_load.ko
+
+firmware: $(RBF) driver loader $(UPDATE_KEY)
+	$(call SWTOOL,make -C software/camd CC=arm-linux-gnueabihf-gcc CAMD_VERSION=$(VERSION) \
+	  LDFLAGS=-static OUT=/work/$(PHASE)/build/firmware/$(VERSION))
+	$(PACK_UPDATE) package --key '$(UPDATE_KEY)' --product cvsoc-camera --version $(VERSION) \
+	  $(FIRMWARE_FILES:%=--file %) --output $(FIRMWARE)
+
+# In the RAM, or with PERMANENT=1 on the SD card
+PERMANENT   ?=
+FIRMWARE_DIR = $(if $(PERMANENT),/opt/camera,/tmp/camera)
+# For a command in double quotes
+UPDATE_TOOL  = d=/tmp/camera; test -d \$$d || d=/opt/camera; python3 \$$d/camera_update.py
+
+install-firmware: firmware build/update_key.json
+	$(REQUIRE_BOARD)
+	rm -rf build/service && mkdir -p build/service/firmware_update
+	cp software/update/camera_update.py software/update/S60camera client/gev.py build/service/
+	cp build/update_key.json build/service/key.json
+	cp $(addprefix $(UPDATE_LIBRARY)/,__init__.py signature.py bundle.py slots.py local_server.py) build/service/firmware_update/
+	tar -C build/service -cf - . | $(SSH) 'for s in /tmp/camera /opt/camera; do test ! -x $$s/S60camera || $$s/S60camera stop || exit 1; done; \
+	  mkdir -p $(FIRMWARE_DIR) && tar -C $(FIRMWARE_DIR) -xf - && chmod +x $(FIRMWARE_DIR)/S60camera $(FIRMWARE_DIR)/camera_update.py \
+	  $(if $(PERMANENT),&& ln -sf $(FIRMWARE_DIR)/S60camera /etc/init.d/S60camera) && $(FIRMWARE_DIR)/S60camera start'
+	$(MAKE) --no-print-directory send-firmware
+
+update-firmware: firmware
+	$(MAKE) --no-print-directory send-firmware
+
+.PHONY: send-firmware
+send-firmware:
+	$(REQUIRE_BOARD)
+	$(call SEND,$(FIRMWARE),/tmp/camera-update.tar)
+	@# The network can be away for some seconds (MTU), so the board works on its own.
+	@id=$$(date +%s); result=build/firmware/result.txt; \
+	$(SSH) "nohup sh -c '{ $(UPDATE_TOOL) install /tmp/camera-update.tar; echo exit \$$?; } \
+	  > /tmp/camera-update-$$id.new 2>&1; mv /tmp/camera-update-$$id.new /tmp/camera-update-$$id.txt' >/dev/null 2>&1 &" && \
+	echo "The board installs the update..." && \
+	n=0; until $(SSH) "cat /tmp/camera-update-$$id.txt" > $$result 2>/dev/null; do \
+	  n=$$((n+1)); test $$n -lt 60 || { echo "Error: no answer from the board. See: make firmware-status" >&2; exit 1; }; \
+	  sleep 1; done; \
+	cat $$result; grep -qx 'exit 0' $$result
+
+firmware-status:
+	$(REQUIRE_BOARD)
+	$(SSH) "$(UPDATE_TOOL) status"
 
 sensor-test: app-cross
 	$(SEND_CAMD)

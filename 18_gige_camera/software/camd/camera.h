@@ -64,7 +64,8 @@
 #define REG_FOCUS_MEASURE       0x00010098  /* RO float, 0: none (RGB8, exposure moving) */
 #define REG_SENSOR_PIXEL_CLOCK  0x0001009C  /* RO float, Hz; 0: no sensor */
 #define REG_FPGA_AVAILABLE      0x000100A0  /* RO, 1: there are registers at FPGA_ADDR */
-#define REG_LAST                REG_FPGA_AVAILABLE
+#define REG_CAPTURE_FRAMES      0x000100A4  /* RO: pictures from the sensor, also without a stream */
+#define REG_LAST                REG_CAPTURE_FRAMES
 
 /* The registers of the FPGA cores, read-only: writing them would go around the limits of
  * the settings above. The offset is that of qsys/system.tcl; IPCraft describes them

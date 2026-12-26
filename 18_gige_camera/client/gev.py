@@ -18,8 +18,6 @@ import struct
 import sys
 import time
 
-import genicam
-
 GVCP_PORT = 3956
 DISCOVERY, READREG, WRITEREG, READMEM, WRITEMEM = 0x0002, 0x0080, 0x0082, 0x0084, 0x0086
 
@@ -55,7 +53,8 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            EXPOSURE_TIME_MAX=0x10070, GAIN=0x10074, EXPOSURE_AUTO_TARGET=0x10078,
            BALANCE_WHITE_AUTO=0x1007C, BALANCE_RATIO_RED=0x10080, BALANCE_RATIO_BLUE=0x10084,
            HDMI_MODE=0x10088, HDMI_LINEAR=0x1008C, HDMI_MIRROR=0x10090, FOCUS_AID=0x10094,
-           FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C, FPGA_AVAILABLE=0x100A0)
+           FOCUS_MEASURE=0x10098, SENSOR_PIXEL_CLOCK=0x1009C, FPGA_AVAILABLE=0x100A0,
+           CAPTURE_FRAMES=0x100A4)
 
 # The names of the settings in the GenICam description: name -> (register, type, unit)
 FEATURES = {
@@ -270,6 +269,7 @@ class Gvcp:
 
     def fpga_cores(self):
         """The FPGA cores whose registers this camera shows (see genicam.py), or []."""
+        import genicam                     # not above: Python on the board has no XML
         try:
             if not self.read_reg(REG["FPGA_AVAILABLE"]):
                 return []
@@ -439,6 +439,7 @@ def main():
             print(f"{name:22} {gvcp.get(name):g} {FEATURES[name][2]}".rstrip()
                   if FEATURES[name][1] is float else f"{name:22} {gvcp.get(name)}")
     elif args.cmd == "registers":
+        import genicam
         cores = gvcp.fpga_cores()
         if not cores:
             sys.exit("This camera shows no FPGA registers: it is simulated, or runs an older camd.")

@@ -14,6 +14,10 @@
 
 #include "camera.h"
 
+struct capture_counters {
+    uint32_t frames, overflows, bad_frames;
+};
+
 struct frame_source {
     const char *name;
     /*
@@ -39,9 +43,9 @@ struct frame_source {
     /* Optional: highest AcquisitionFrameRate `img` allows (default
      * FRAME_RATE_MAX). Cheap and lock-free: called under the camera lock. */
     float (*max_frame_rate)(struct frame_source *src, const struct image_cfg *img);
-    /* Optional: sensor frames lost to FIFO overflows and dropped for a size
-     * mismatch, since camd started. */
-    void (*counters)(struct frame_source *src, uint32_t *overflows, uint32_t *bad_frames);
+    /* Optional: frames from the sensor since camd started, those of them lost to FIFO
+     * overflows and those dropped for a size mismatch. */
+    void (*counters)(struct frame_source *src, struct capture_counters *count);
     /* Optional, both or none: the settings as they are now, and new ones, which take
      * effect with one of the next frames. Called under the camera lock. */
     void (*get_controls)(struct frame_source *src, const struct image_cfg *img,
@@ -68,6 +72,9 @@ struct frame_source *source_sim_open(uint32_t sensor_width, uint32_t sensor_heig
 struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_height,
                                       uint32_t fb_base, uint32_t fb_size,
                                       const struct sensor_opts *opts);
+/* Bring the FPGA cores of a camd that was killed to rest (camd --stop-fpga), before another
+ * design is loaded. Also right if there is another design. Returns 0 if that is done. */
+int source_fpga_stop(void);
 /* Bring-up check of the D5M pixel bus with the sensor's test patterns (camd
  * --sensor-test): the sampling phase margin, then every data line. Returns 0
  * if all is well. dout_slew < 0: the default. */

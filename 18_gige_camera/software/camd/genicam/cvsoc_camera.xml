@@ -402,6 +402,7 @@
     <pFeature>ExposureAuto</pFeature>
     <pFeature>ExposureAutoTarget</pFeature>
     <pFeature>ExposureTime</pFeature>
+    <pFeature>CaptureFrames</pFeature>
     <pFeature>CaptureOverflows</pFeature>
     <pFeature>CaptureBadFrames</pFeature>
   </Category>
@@ -470,6 +471,17 @@
   <IntReg Name="CaptureOverflows" NameSpace="Custom">
     <ToolTip>Sensor frames that lost data in the FPGA capture FIFO since start (diagnostics).</ToolTip>
     <Address>0x10040</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <IntReg Name="CaptureFrames" NameSpace="Custom">
+    <ToolTip>Pictures from the sensor since the start of the camera program, also without a stream (diagnostics).</ToolTip>
+    <Address>0x100A4</Address>
     <Length>4</Length>
     <AccessMode>RO</AccessMode>
     <pPort>Device</pPort>
