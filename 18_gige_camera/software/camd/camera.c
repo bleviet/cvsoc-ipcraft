@@ -233,6 +233,7 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
     case REG_DIGITAL_BINNING:  *v = c->img.digital_binning; break;
     case REG_COLOR_CORRECTION: *v = c->img.color_correction; break;
     case REG_GAMMA_SRGB:       *v = c->img.srgb; break;
+    case REG_NOISE_REDUCTION:  *v = c->img.noise_reduction; break;
     case REG_CAPTURE_OVERFLOWS:
     case REG_CAPTURE_BAD_FRAMES:
         if (c->src && c->src->counters)
@@ -333,6 +334,11 @@ static uint16_t write_image_reg(struct camera *c, uint32_t addr, uint32_t v)
             return GEV_STATUS_INVALID_PARAMETER;
         img->srgb = v;
         break;
+    case REG_NOISE_REDUCTION:
+        if (v > NOISE_REDUCTION_MAX)
+            return GEV_STATUS_INVALID_PARAMETER;
+        img->noise_reduction = v;
+        break;
     case REG_BINNING_SKIP_ROWS:
         if (v > 1)
             return GEV_STATUS_INVALID_PARAMETER;
@@ -426,6 +432,7 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_DIGITAL_BINNING:
     case REG_COLOR_CORRECTION:
     case REG_GAMMA_SRGB:
+    case REG_NOISE_REDUCTION:
         return write_image_reg(c, addr, v);
     case REG_ACQ_MODE:
         return v == 0 ? GEV_STATUS_SUCCESS : GEV_STATUS_INVALID_PARAMETER;

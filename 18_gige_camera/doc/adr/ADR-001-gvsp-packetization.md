@@ -128,6 +128,7 @@ uneven (625 + 292 Mbit/s), consistent with contention on the single TX queue.
    target, but with no margin. At MTU 1500 it falls short (10 fps). M5 must map
    the frame buffers cached and invalidate the cache per frame (a small
    kernel driver with `dma_sync_*`, or `u-dma-buf`), since the F2H SDRAM
-   bridge is not cache-coherent.
+   bridge is not cache-coherent. **Done 2026-12-26:** `software/cam_buffers`, see
+   [the measurements](../engineering-notebook.md#images-through-the-cache).
 3. The measurements ran beside the image's `led_server`. Repeat on the
    `18_gige_camera` image once it exists.

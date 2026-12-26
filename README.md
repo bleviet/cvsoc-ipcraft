@@ -52,7 +52,7 @@ what happens at each step, and can show the LEDs of your own board.
 | [13_secure_boot](13_secure_boot/README.md) | encrypted FPGA design, signed Linux | `led_controller` |
 | [16_field_update](16_field_update/README.md) | updates over the network with rollback | `led_controller` |
 | [17_opcua_hps_led](17_opcua_hps_led/README.md) | OPC UA, the protocol of industrial automation | `led_controller` |
-| [18_gige_camera](18_gige_camera/README.md) | a GigE Vision camera; hand-written cores described with IPCraft | `cam_frame_writer`, `hdmi_preview` |
+| [18_gige_camera](18_gige_camera/README.md) | a GigE Vision camera; hand-written cores described with IPCraft | `cam_frame_writer`, `hdmi_preview`, `temporal_denoise` |
 
 The folders have the numbers of cvsoc. The table is in the order in which to work
 through them: 14 and 15 belong to the bare-metal phases.

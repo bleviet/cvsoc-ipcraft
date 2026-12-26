@@ -102,7 +102,7 @@ class CamdTest(unittest.TestCase):
         for feature in ("Root", "SensorWidth", "SensorHeight", "Width", "Height",
                         "OffsetX", "OffsetY", "PixelFormat", "BinningHorizontal",
                         "BinningVertical", "BinningSkipRows", "DigitalBinning",
-                        "ColorCorrectionEnable", "GammaSRGB",
+                        "ColorCorrectionEnable", "GammaSRGB", "NoiseReduction",
                         "PayloadSize", "AcquisitionMode", "AcquisitionStart",
                         "AcquisitionStop", "AcquisitionFrameRate", "TestPattern",
                         "CaptureOverflows", "CaptureBadFrames",
@@ -254,6 +254,11 @@ class CamdTest(unittest.TestCase):
             self.cam.write_reg(reg[name], 0)
             self.assertEqual(self.cam.read_reg(reg[name]), 0)
             self.assertStatus(gev.INVALID_PARAMETER, self.cam.write_reg, reg[name], 2)
+        self.assertEqual(self.cam.read_reg(reg["NOISE_REDUCTION"]), 0)
+        for frames in (4, 12, 0):
+            self.cam.write_reg(reg["NOISE_REDUCTION"], frames)
+            self.assertEqual(self.cam.read_reg(reg["NOISE_REDUCTION"]), frames)
+        self.assertStatus(gev.INVALID_PARAMETER, self.cam.write_reg, reg["NOISE_REDUCTION"], 16)
 
     def test_stream_rgb8(self):
         self.cam.write_reg(gev.REG["WIDTH"], 320)

@@ -59,10 +59,12 @@
       "note": "Runs on this computer, no board needed.",
       "dir": "ip",
       "target": "test",
-      "args": {"CORE": "cam_frame_writer hdmi_preview"},
+      "args": {"CORE": "cam_frame_writer hdmi_preview temporal_denoise"},
       "sources": [
         "ip/cam_frame_writer/rtl/*",
         "ip/cam_frame_writer/tb/*.py",
+        "ip/temporal_denoise/rtl/*",
+        "ip/temporal_denoise/tb/*.py",
         "ip/hdmi_preview/rtl/*",
         "ip/hdmi_preview/tb/*.py",
         "ip/testing/*.py"
@@ -85,6 +87,8 @@
         "common/board/de10_nano/*",
         "ip/cam_frame_writer/rtl/*.vhd",
         "ip/cam_frame_writer/altera/*_hw.tcl",
+        "ip/temporal_denoise/rtl/*.vhd",
+        "ip/temporal_denoise/altera/*_hw.tcl",
         "ip/hdmi_preview/rtl/*.vhd",
         "ip/hdmi_preview/altera/*_hw.tcl",
         "18_gige_camera/*.tcl",
@@ -141,8 +145,41 @@
       ],
       "note": "Copies it to the RAM of the board and loads it, until the next restart. The SD card stays unchanged.",
       "needs": ["rbf"],
-      "expect": "0x43564333 \\(",
+      "expect": "0x43564334 \\(",
       "expect_missing": "The FPGA did not answer as the camera core."
+    },
+    {
+      "id": "driver",
+      "title": "Load the driver for the image memory",
+      "dir": "18_gige_camera",
+      "target": "load-driver",
+      "args": {"BOARD": "{board}"},
+      "locks": ["18_gige_camera"],
+      "hints": [
+        {
+          "match": "No kernel found",
+          "text": "The driver is built for the kernel on the SD card. Build that image on this computer first (phase 10 or 11), or leave this step out: the camera also works without it."
+        },
+        {
+          "match": "Device or resource busy",
+          "text": "Linux still uses the last 64 MB. Do the step “Keep Linux away from the image memory” first."
+        },
+        {
+          "match": "Permission denied",
+          "text": "The board does not know your SSH key yet. Do the step “Set up SSH” first (phase 11)."
+        },
+        {
+          "match": "REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed",
+          "text": "The board has a new SD card image and so a new key. Remove the old one: ssh-keygen -R <board address>"
+        },
+        {
+          "match": "No route to host|timed out|Could not resolve|Network is unreachable|Connection refused",
+          "text": "The board cannot be reached. Check its address and the network cable."
+        }
+      ],
+      "note": "Optional: sending the images then takes much less of the ARM cores' time. Until the next restart.",
+      "expect": "/dev/cam_buffers",
+      "expect_missing": "The driver was not loaded."
     },
     {
       "id": "sensor",

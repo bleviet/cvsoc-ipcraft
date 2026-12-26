@@ -11,8 +11,11 @@
 # On a board that runs the image of 11_ethernet_hps_led or a later phase:
 #   make load-fpga BOARD=<ip>     load the FPGA design
 #   make run-camd BOARD=<ip>      copy and start the camera program
+#   make load-driver BOARD=<ip>   faster access to the images, before run-camd. Needs the
+#                                 kernel of the board's image, built here (KERNEL=<folder>)
 #   make sensor-test BOARD=<ip>   check the data lines of the camera
-#                                 (both: PIXCLK_MHZ=96, 48, 32 or 24 for the pixel clock)
+#                                 (both: PIXCLK_MHZ=96, 48, 32 or 24 for the pixel clock;
+#                                 without it 96, or slower if the camera needs it)
 #
 # Network throughput, measured before the camera was built (doc/engineering-notebook.md):
 #   make deploy-spike BOARD=<ip>  copy the measuring programs
@@ -21,7 +24,7 @@
 #                                 (SIZES, BATCHES, DURATION, SINK_HOST, SINK_BIN, DEST_IP)
 
 PHASE  := 18_gige_camera
-CORES  := cam_frame_writer hdmi_preview
+CORES  := cam_frame_writer hdmi_preview temporal_denoise
 SYSTEM := hps_system
 
 include ../common/make/hps_system.mk
@@ -29,7 +32,7 @@ include ../common/make/board-ssh.mk
 include ../common/make/linux_debug.mk
 
 .DEFAULT_GOAL := test
-.PHONY: host app-cross test sim viewer verify-stream load-fpga run-camd sensor-test deploy-spike probe-mtu sweep
+.PHONY: host app-cross test sim viewer verify-stream load-fpga driver load-driver run-camd sensor-test deploy-spike probe-mtu sweep
 
 PROGRAMS = camd spike
 DEBUG_LDFLAGS = -static
@@ -67,8 +70,17 @@ define REQUIRE_BOARD
 @test -n '$(BOARD)' || { echo "Name the board: make $@ BOARD=192.168.1.100" >&2; exit 1; }
 endef
 
-# $(call SEND,<file>,<path on the board>): works without an SFTP server there
-SEND = $(SSH) 'cat > $(2)' < $(1)
+# $(call SEND,<file>,<path on the board>): works without an SFTP server there. The new
+# file replaces the old one when it is complete: a transfer that broke off may still
+# have the old one open, and then it could neither be loaded nor started.
+SEND = $(SSH) 'cat > $(2).new && mv $(2).new $(2)' < $(1)
+
+# Ends camd and waits until it is gone: it needs a moment to stop the camera.
+# Loading a design while a program still uses the bridge to the FPGA hangs the bus of
+# the ARM cores, and then only switching the power off helps.
+STOP_CAMD = killall camd 2>/dev/null; n=0; while killall -0 camd 2>/dev/null; do \
+	  test $$n -lt 50 || { echo "Error: camd does not stop" >&2; exit 1; }; \
+	  sleep 0.2; n=$$((n+1)); done
 
 # The server for the LEDs writes to address 0 of the bridge, where the ID of the
 # camera core is in this design. So stop it first. The file stays in the RAM of the
@@ -76,25 +88,41 @@ SEND = $(SSH) 'cat > $(2)' < $(1)
 load-fpga: $(RBF)
 	$(REQUIRE_BOARD)
 	$(call SEND,$(RBF),/tmp/cam.rbf)
-	$(SSH) 'for s in /etc/init.d/S4*led*; do test -x $$s && $$s stop; done; killall camd 2>/dev/null; \
+	$(SSH) 'for s in /etc/init.d/S4*led*; do test -x $$s && $$s stop; done; $(STOP_CAMD); \
 	  printf /tmp > /sys/module/firmware_class/parameters/path; \
 	  rmmod fpga_load 2>/dev/null; modprobe fpga_load firmware=cam.rbf && \
-	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564333 is right)"'
+	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564334 is right)"'
 
-# Pixel clock of the sensor in MHz; empty: camd chooses 32, or 24 if it must
+# The driver software/cam_buffers, for the kernel that one of the Linux phases has built
+KERNEL       ?= $(patsubst %/Module.symvers,%,$(firstword $(wildcard \
+                  $(REPO_ROOT)/1*/build/buildroot/build/linux-[0-9]*/Module.symvers)))
+KERNEL_CROSS ?= $(abspath $(KERNEL)/../../host/bin)/arm-linux-
+
+driver:
+	@test -n '$(KERNEL)' || { echo "No kernel found. Build one (make -C ../10_linux_led buildroot) or name its folder: KERNEL=<folder>" >&2; exit 1; }
+	mkdir -p build/driver
+	cp software/cam_buffers/* build/driver/
+	$(MAKE) -C '$(KERNEL)' M='$(CURDIR)/build/driver' ARCH=arm CROSS_COMPILE='$(KERNEL_CROSS)' modules
+
+load-driver: driver
+	$(REQUIRE_BOARD)
+	$(call SEND,build/driver/cam_buffers.ko,/tmp/cam_buffers.ko)
+	$(SSH) '$(STOP_CAMD); rmmod cam_buffers 2>/dev/null; insmod /tmp/cam_buffers.ko && ls -l /dev/cam_buffers'
+
+# Pixel clock of the sensor in MHz; empty: camd takes 96, or 32 or 24 if it must
 PIXCLK_MHZ ?=
 CAMD_CLOCK  = $(if $(PIXCLK_MHZ),--pixclk-mhz $(PIXCLK_MHZ))
 
 define SEND_CAMD
 $(REQUIRE_BOARD)
-$(SSH) 'killall camd 2>/dev/null; sleep 0.5; true'
+$(SSH) '$(STOP_CAMD)'
 $(call SEND,build/arm/camd,/tmp/camd)
 endef
 
 run-camd: app-cross
 	$(SEND_CAMD)
 	$(SSH) 'chmod +x /tmp/camd; nohup /tmp/camd --fpga $(CAMD_CLOCK) > /tmp/camd.log 2>&1 & \
-	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 30; do sleep 1; n=$$((n+1)); done; \
+	  n=0; until grep -q "GVCP on UDP" /tmp/camd.log || ! kill -0 $$! || test $$n -ge 60; do sleep 1; n=$$((n+1)); done; \
 	  cat /tmp/camd.log; grep -q "GVCP on UDP" /tmp/camd.log || { echo "Error: camd did not start" >&2; exit 1; }'
 
 sensor-test: app-cross

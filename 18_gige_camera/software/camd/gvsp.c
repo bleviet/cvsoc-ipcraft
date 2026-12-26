@@ -61,6 +61,7 @@ struct payload {
     uint32_t                  npackets;
     uint16_t                  block_id;
     uint32_t                  next;                 /* first packet ID not taken (atomic) */
+    struct frame_source      *src;
     int                       failed;               /* errno of the first error (atomic) */
 };
 
@@ -75,6 +76,11 @@ static void send_payload(struct payload *p)
            (id = __atomic_fetch_add(&p->next, BATCH, __ATOMIC_RELAXED)) <= p->npackets) {
         int n = 0;
 
+        if (p->src->prepare) {
+            size_t off = (size_t)(id - 1) * p->chunk, len = (size_t)BATCH * p->chunk;
+
+            p->src->prepare(p->src, p->data + off, p->size - off < len ? p->size - off : len);
+        }
         while (n < BATCH && id + n <= p->npackets) {
             size_t off = (size_t)(id + n - 1) * p->chunk;
             size_t len = p->size - off < p->chunk ? p->size - off : p->chunk;
@@ -153,7 +159,7 @@ static int send_frame(struct streamer *s, const struct stream_cfg *st,
     /* Payload packets, from both cores. */
     p = (struct payload){
         .fd = s->fd, .dest = &st->dest, .data = data, .size = size, .chunk = chunk,
-        .npackets = npackets, .block_id = s->block_id, .next = 1,
+        .npackets = npackets, .block_id = s->block_id, .next = 1, .src = s->src,
     };
     if (s->has_helper) {
         pthread_mutex_lock(&s->job_lock);

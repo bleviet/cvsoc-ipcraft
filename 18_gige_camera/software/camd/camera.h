@@ -42,7 +42,11 @@
 #define REG_DIGITAL_BINNING     0x00010058  /* average 1, 2 or 4 pixels each way */
 #define REG_COLOR_CORRECTION    0x0001005C  /* 1: colour correction matrix on */
 #define REG_GAMMA_SRGB          0x00010060  /* 1: sRGB curve, 0: linear */
-#define REG_LAST                REG_GAMMA_SRGB
+/* Noise reduction over time in the FPGA, for all formats from the sensor: the mean of
+ * so many frames where nothing moves; 0: off, up to NOISE_REDUCTION_MAX */
+#define REG_NOISE_REDUCTION     0x00010064
+#define REG_LAST                REG_NOISE_REDUCTION
+#define NOISE_REDUCTION_MAX     15
 
 #define XML_ADDR                0x00100000
 
@@ -77,6 +81,7 @@ struct image_cfg {
     uint32_t digital_binning;           /* 1, 2 or 4 */
     uint32_t color_correction;          /* colour matrix on */
     uint32_t srgb;                      /* sRGB curve (0: linear) */
+    uint32_t noise_reduction;           /* frames averaged, 0: off */
 };
 
 struct stream_cfg {

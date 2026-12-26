@@ -10,12 +10,12 @@ LDFLAGS ?=
 OUT     ?= build/host
 
 IP      = ../../../ip
-CAM_IP  = $(IP)/cam_frame_writer/sw $(IP)/hdmi_preview/sw
-CPPFLAGS += $(addprefix -I,$(CAM_IP))
+CAM_IP  = $(IP)/cam_frame_writer/sw $(IP)/hdmi_preview/sw $(IP)/temporal_denoise/sw
+CPPFLAGS += $(addprefix -I,$(CAM_IP) ../cam_buffers)
 
 SRCS = adv7513.c ae.c camd.c camera.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
        source_fpga.c source_sim.c xml_blob.c
-HDRS = adv7513.h $(wildcard $(addsuffix /*.h,$(CAM_IP))) \
+HDRS = ../cam_buffers/cam_buffers.h adv7513.h $(wildcard $(addsuffix /*.h,$(CAM_IP))) \
        ae.h camera.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h util.h
 XML  = genicam/cvsoc_camera.xml
 

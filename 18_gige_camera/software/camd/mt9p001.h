@@ -68,11 +68,13 @@
  * The FPGA samples the bus with its own clock, phase-aligned by camd (see
  * d5m_capture.vhd), so PIXCLK itself is only observed and gets slow
  * edges: fast ones coupled into LINE_VALID on the D5M's ribbon cable when
- * PIXCLK still was the capture clock (2026-10-26). DOUT needs fast edges at
- * 96 MHz: mt9p001_output_slew() changes the default, and camd --sensor-test
- * prints the width of the data eye for each setting. */
+ * PIXCLK still was the capture clock (2026-10-26). At 96 MHz, which works
+ * without the cable only, slow DOUT edges give the widest data eye: camd sets
+ * them with mt9p001_output_slew(), and --sensor-test --dout-slew N shows the
+ * eye for each setting. */
 #define MT9P001_OUTPUT_CONTROL_CHIP_ENABLE 0x0002
 #define MT9P001_DOUT_SLEW_DEFAULT       7
+#define MT9P001_DOUT_SLEW_96MHZ         1       /* widest sampling window without a cable */
 #define MT9P001_PIXCLK_SLEW_DEFAULT     2
 #define MT9P001_SYNCHRONIZE_CHANGES     0x0001
 #define MT9P001_PLL_OFF                 0x0050   /* PLL_Control at reset */
@@ -128,6 +130,8 @@ struct mt9p001_mode {
     double   wb_red, wb_blue;                     /* red, blue gain / green gain */
     double   pixclk_hz;
     uint32_t hb_min;                              /* HBmin without binning */
+    uint32_t line_min;                            /* shortest row allowed, in units of
+                                                     2 pixclks (0: the sensor's limit) */
 };
 
 struct mt9p001_regs {

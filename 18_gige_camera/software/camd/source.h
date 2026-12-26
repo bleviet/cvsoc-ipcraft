@@ -9,6 +9,7 @@
 #ifndef SOURCE_H
 #define SOURCE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "camera.h"
@@ -24,6 +25,9 @@ struct frame_source {
      * NULL on error. */
     const uint8_t *(*next)(struct frame_source *src, const struct image_cfg *img,
                            uint32_t frame_no);
+    /* Optional: called before `len` bytes at `data`, a part of the image, are read
+     * (e.g. to drop old data from the caches). Any thread. */
+    void (*prepare)(struct frame_source *src, const uint8_t *data, size_t len);
     /* Optional: acquisition stopped (e.g. stop the hardware writer). */
     void (*idle)(struct frame_source *src);
     /* Optional, replaces idle: no client streams, keep producing frames with

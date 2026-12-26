@@ -9,7 +9,8 @@ derive_clock_uncertainty
 
 # The 96 MHz domain meets the fabric clock only in async_fifo (Gray-coded
 # pointers through synchronizers), in quasi-static settings, in the commit
-# toggle of the ISP settings and in the dual-clock gamma table.
+# toggle of the ISP settings and in the dual-clock gamma table. temporal_denoise
+# does it the same way: two async_fifo, toggles, and values that stand still.
 # The sampling clock is separate from the pipeline's 96 MHz clock although
 # both come from one PLL: camd moves its phase at run time (dynamic phase shift),
 # so the samples cross in d5m_sampler's own small async_fifo.
@@ -28,6 +29,12 @@ set_max_skew -from [get_keepers {*|sfifo|wgray[*]}] \
              -to   [get_keepers {*|sfifo|wgray_s1[*]}] 5.000
 set_max_skew -from [get_keepers {*|sfifo|rgray[*]}] \
              -to   [get_keepers {*|sfifo|rgray_s1[*]}] 5.000
+foreach fifo {read_fifo write_fifo} {
+  foreach pointer {wgray rgray} {
+    set_max_skew -from [get_keepers "*|$fifo|${pointer}\[*\]"] \
+                 -to   [get_keepers "*|$fifo|${pointer}_s1\[*\]"] 10.000
+  }
+}
 
 # Pixel bus. The sensor's pixel clock is not a clock in the FPGA. Both edges
 # of cam_pll's 96 MHz sampling clock sample every line of the bus, and camd chooses

@@ -1,10 +1,11 @@
-# The HPS with the two camera cores and the PLLs that make their clocks.
+# The HPS with the three camera cores and the PLLs that make their clocks.
 # The ARM cores see address 0 of the bridge at 0xFF200000.
 #
 #   0x0000  cam   cam_frame_writer: captures the camera and writes the DDR3
 #   0x0100  hdmi  hdmi_preview: shows the latest frame on a monitor
+#   0x0200  denoise  temporal_denoise: reduces the noise of the camera
 #
-# Both reach the DDR3 through the FPGA-to-HPS bridge, where memory has the same
+# All reach the DDR3 through the FPGA-to-HPS bridge, where memory has the same
 # addresses as for the ARM cores. They do not use the direct ports of the DDR3
 # controller (as in 15_ddr3_fpga_hps): the boot loader sets those up, and that
 # cannot be changed safely once Linux runs from the DDR3.
@@ -49,12 +50,19 @@ add_connection cam_pll.outclk2 cam.pix_clk
 add_core      hdmi hdmi_preview 0x00000100 -reset reset_n
 add_connection video_pll.outclk0 hdmi.pclk
 
+# The pixels of the sensor go through the noise reduction on their way to the image
+# pipeline, also when it is switched off.
+add_core      denoise temporal_denoise 0x00000200 -reset rst
+add_connection cam_pll.outclk2 denoise.pix_clk
+add_connection cam.raw denoise.raw
+add_connection denoise.clean cam.clean
+
 # The writer tells the preview where the last complete frame is.
 add_connection cam.frame hdmi.frame
 
-foreach core {cam hdmi} {
-  add_connection $core.mem hps.f2h_axi_slave
-  set_connection_parameter_value $core.mem/hps.f2h_axi_slave baseAddress {0x00000000}
+foreach port {cam.mem hdmi.mem denoise.average_in denoise.average_out} {
+  add_connection $port hps.f2h_axi_slave
+  set_connection_parameter_value $port/hps.f2h_axi_slave baseAddress {0x00000000}
 }
 
 # ── Ports of the system ─────────────────────────────────────────────────────

@@ -50,6 +50,8 @@ double mt9p001_max_frame_rate(const struct mt9p001_mode *m)
 {
     double lrow = (m->width + 2 * MT9P001_TRIM) / 2.0 + hb_min(m);
 
+    if (lrow < m->line_min)
+        lrow = m->line_min;
     return m->pixclk_hz / (2.0 * lrow * (m->height + 2 * MT9P001_TRIM + MT9P001_VB_MIN));
 }
 
@@ -72,6 +74,13 @@ void mt9p001_compute(const struct mt9p001_mode *m, struct mt9p001_regs *r)
     uint32_t bin = binning(m), rbin = row_bin(m);
     uint32_t so = MT9P001_SHUTTER_OVERHEAD + MT9P001_ROW_BIN_SO * (rbin - 1);
     uint32_t lrow = w2 + hb_min(m), hb = 1, vb, sw;
+
+    if (lrow < m->line_min) {
+        hb = m->line_min - w2;
+        if (hb > MT9P001_HB_MAX)
+            hb = MT9P001_HB_MAX;
+        lrow = w2 + hb;
+    }
 
     /* Shortest rows first; lengthen them only if the vertical blank alone
      * cannot stretch the frame far enough. */

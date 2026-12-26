@@ -189,6 +189,18 @@ int main(void)
     mt9p001_compute(&m, &r);
     CHECK(r.gain_green == (1 << 6 | 63) && r.gain_blue == (7 << 8 | 1 << 6 | 63));
 
+    /* A longer shortest row: the blanking register makes it, the rate follows. */
+    m = full_res(100.0, 96e6);
+    m.line_min = 2500;
+    mt9p001_compute(&m, &r);
+    CHECK(r.line_pixclks == 5000);
+    CHECK(r.horz_blank == 2500 - (2592 / 2 + 1) - 1);
+    CHECK(fabs(r.frame_rate - mt9p001_max_frame_rate(&m)) < 1e-6);
+    CHECK(fabs(r.frame_rate - 96e6 / (5000.0 * (1946 + 9))) < 1e-6);
+    m.line_min = 1000;                  /* shorter than the sensor's own: no effect */
+    mt9p001_compute(&m, &r);
+    CHECK(r.horz_blank == 0);
+
     if (failures) {
         fprintf(stderr, "test_mt9p001: %d failure(s)\n", failures);
         return EXIT_FAILURE;

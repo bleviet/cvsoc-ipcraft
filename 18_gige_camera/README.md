@@ -1,7 +1,7 @@
 # 18: A GigE Vision camera
 
 The DE10-Nano with a Terasic TRDB-D5M camera board becomes a network camera that standard software
-such as Aravis understands. This is the largest project here: two cores with 72 registers, a DDR3 frame
+such as Aravis understands. This is the largest project here: three cores with 81 registers, a DDR3 frame
 buffer, HDMI output and a server in C.
 
 It is still being developed in cvsoc. This is its state of December 2026.
@@ -40,11 +40,15 @@ A camera sends to one client only, so stop the viewer before `make verify-stream
 D5M ──> cam_frame_writer ──> DDR3 ──> camd (Linux) ──> network ──> viewer
         demosaic, white        └────> hdmi_preview ──> monitor
         balance, gamma
+          │     ▲
+          ▼     │
+        temporal_denoise <──> average of the last frames in the DDR3
 ```
 
 | Part | Where |
 |---|---|
 | Capture, image pipeline, frame writer | [`ip/cam_frame_writer`](../ip/cam_frame_writer/docs/cam_frame_writer_registers.md) |
+| Noise reduction over time | [`ip/temporal_denoise`](../ip/temporal_denoise/docs/temporal_denoise_registers.md) |
 | HDMI output of the newest frame | [`ip/hdmi_preview`](../ip/hdmi_preview/docs/hdmi_preview_registers.md) |
 | System and top level | `qsys/system.tcl`, `hdl/de10_nano_top.vhd` |
 | Camera program: sensor, exposure, GigE Vision | `software/camd/` |
@@ -55,7 +59,7 @@ D5M ──> cam_frame_writer ──> DDR3 ──> camd (Linux) ──> network �
 ## IPCraft for existing VHDL
 
 The cores of the other phases were made with IPCraft from the start: it generates their registers.
-These two are older. Their VHDL was complete, including the register decoder. Here the IPCraft
+`temporal_denoise` is one of them. The other two are older. Their VHDL was complete, including the register decoder. Here the IPCraft
 description was added afterwards, with another scaffold pack:
 
 | | `scaffold_pack: cvsoc` | `scaffold_pack: cvsoc-rtl` |
@@ -64,11 +68,11 @@ description was added afterwards, with another scaffold pack:
 | Component, C header, documentation | generated | generated |
 | Do description and VHDL agree? | always, one follows from the other | `make test` compares them |
 
-`software/camd/source_fpga.c` uses the generated headers, so the 72 registers are no longer defined
+`software/camd/source_fpga.c` uses the generated headers, so the registers are no longer defined
 a second time in C. The comparison is in `ip/testing/register_map.py`.
 
 ```bash
-make -C ../ip test CORE="cam_frame_writer hdmi_preview"      # needs GHDL, about 90 seconds
+make -C ../ip test CORE="cam_frame_writer hdmi_preview temporal_denoise"   # needs GHDL, some minutes
 ```
 
 <!-- run: core-test -->
@@ -99,6 +103,7 @@ Plug the camera in or out only while the board has no power.
    ```bash
    make compile check_timing rbf
    make load-fpga   BOARD=192.168.1.100
+   make load-driver BOARD=192.168.1.100     # optional, see below
    make sensor-test BOARD=192.168.1.100     # checks the data lines of the camera
    make run-camd    BOARD=192.168.1.100
    make verify-stream BOARD=192.168.1.100   # checks every pixel of the test patterns
@@ -111,6 +116,8 @@ Plug the camera in or out only while the board has no power.
 
 <!-- run: load -->
 
+<!-- run: driver -->
+
 <!-- run: sensor -->
 
 <!-- run: camera -->
@@ -119,9 +126,14 @@ Plug the camera in or out only while the board has no power.
 
 <!-- run: viewer-board -->
 
-The sensor's pixel clock is 32 MHz. With the D5M directly on the header, without a cable, it can be faster:
-`make run-camd BOARD=… PIXCLK_MHZ=96` (or 48). Run `sensor-test` with the same `PIXCLK_MHZ` first: it
-shows how much margin is left. See [the measurements](doc/engineering-notebook.md#without-the-cable-48-and-96-mhz).
+The sensor's pixel clock is 96 MHz, for 14 fps in full resolution. That needs the D5M directly on the header. Over a cable
+camd finds no clean way to read the sensor at 96 MHz and takes 32 MHz after about 25 s (4.7 fps); `make run-camd BOARD=… PIXCLK_MHZ=32`
+starts with that at once. `sensor-test` shows how much margin is left. See [the measurements](doc/engineering-notebook.md#without-the-cable-48-and-96-mhz).
+
+`load-driver` loads a small driver ([`software/cam_buffers`](software/cam_buffers/cam_buffers.c)) that lets the
+ARM cores read the images through their caches. The camera works without it, but sending then takes nearly all of both
+cores, and with noise reduction the full 14 fps are not reached. The driver must fit the kernel on the SD card, so it
+needs the kernel that a Linux phase has built here (`make -C ../11_ethernet_hps_led buildroot`).
 
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
@@ -132,4 +144,5 @@ if it is missing, install it on Windows: `winget install astral-sh.uv`, then `uv
 
 - [Engineering notebook](doc/engineering-notebook.md): measurements, findings and operation in detail
 - Decisions: [packets](doc/adr/ADR-001-gvsp-packetization.md),
-  [the way to the DDR3](doc/adr/ADR-008-frame-write-path.md), [I2C](doc/adr/ADR-009-sensor-i2c.md)
+  [the way to the DDR3](doc/adr/ADR-008-frame-write-path.md), [I2C](doc/adr/ADR-009-sensor-i2c.md),
+  [noise reduction](doc/adr/ADR-010-noise-reduction.md)

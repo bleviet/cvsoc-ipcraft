@@ -99,6 +99,7 @@
     <pFeature>PixelFormat</pFeature>
     <pFeature>ColorCorrectionEnable</pFeature>
     <pFeature>GammaSRGB</pFeature>
+    <pFeature>NoiseReduction</pFeature>
     <pFeature>TestPattern</pFeature>
   </Category>
 
@@ -313,6 +314,29 @@
 
   <IntReg Name="GammaSRGBReg">
     <Address>0x10060</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Enumeration Name="NoiseReduction" NameSpace="Custom">
+    <ToolTip>Noise reduction in the FPGA, for images of the sensor in every format: averages the frames where nothing moves, before demosaicing. Normal: over 4 frames. Strong: over 12 frames.</ToolTip>
+    <EnumEntry Name="Off" NameSpace="Custom">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Normal" NameSpace="Custom">
+      <Value>4</Value>
+    </EnumEntry>
+    <EnumEntry Name="Strong" NameSpace="Custom">
+      <Value>12</Value>
+    </EnumEntry>
+    <pValue>NoiseReductionReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="NoiseReductionReg">
+    <Address>0x10064</Address>
     <Length>4</Length>
     <AccessMode>RW</AccessMode>
     <pPort>Device</pPort>

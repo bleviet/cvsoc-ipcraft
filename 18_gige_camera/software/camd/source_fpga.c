@@ -14,7 +14,7 @@
  * auto exposure (ae.h), or fixed from the command line.
  *
  * Clocks: the FPGA's cam_pll sends the sensor a 24 MHz XCLKIN, from which
- * the sensor's PLL makes its pixel clock (32 MHz, or 48 or 96, or 24 with the PLL
+ * the sensor's PLL makes its pixel clock (96 MHz, or 48 or 32, or 24 with the PLL
  * off: --pixclk-mhz), and samples every line of the pixel bus each 5.2 ns
  * with a 96 MHz clock of its own (d5m_sampler.vhd). At start camd
  * finds, with the sensor's test patterns, which sample to use for each line
@@ -38,16 +38,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "adv7513.h"
 #include "ae.h"
+#include "cam_buffers.h"
 #include "cam_frame_writer_regs.h"
 #include "hdmi_preview_regs.h"
 #include "mt9p001.h"
 #include "source.h"
+#include "temporal_denoise_regs.h"
 #include "util.h"
 
 #define LW_BRIDGE_BASE   0xFF200000u
@@ -60,7 +63,7 @@
 #define FABRIC_CLK_HZ    50000000u
 #define SAMPLE_CLK_HZ    96e6            /* cam_pll outclk0: samples the pixel bus on both edges */
 #define XCLKIN_HZ        24e6            /* cam_pll outclk1 */
-#define CAM_ID           0x43564333u     /* "CVC3": bitstream with the ISP */
+#define CAM_ID           0x43564334u     /* "CVC4": bitstream with the ISP */
 #define CAM_ID_M2        0x43564332u
 #define FRAME_TIMEOUT_NS 2000000000ull
 
@@ -69,6 +72,8 @@
 #define CAM_WORD(name)   (CAM_FRAME_WRITER_##name##_OFFSET / 4)
 #define HDMI_BASE        0x100u          /* see qsys/system.tcl */
 #define HDMI_WORD(name)  ((HDMI_BASE + HDMI_PREVIEW_##name##_OFFSET) / 4)
+#define DENOISE_BASE     0x200u
+#define DENOISE_WORD(name) ((DENOISE_BASE + TEMPORAL_DENOISE_##name##_OFFSET) / 4)
 
 enum {
     CSR_ID = CAM_WORD(ID),
@@ -146,6 +151,16 @@ enum {
 #define HDMI_WIDTH      1280
 #define HDMI_HEIGHT     720
 
+/* Noise reduction (ip/temporal_denoise): its average, 5 pixels in 8 bytes, is at the
+ * end of the frame-buffer region while it is on. */
+enum {
+    DENOISE_CTRL = DENOISE_WORD(CTRL),
+    DENOISE_STRENGTH = DENOISE_WORD(STRENGTH),
+    DENOISE_BASE_ADDR = DENOISE_WORD(BASE_ADDR),
+    DENOISE_FAULTS = DENOISE_WORD(FAULTS),
+};
+#define DENOISE_ON      (TEMPORAL_DENOISE_CTRL_ENABLE_MASK | TEMPORAL_DENOISE_CTRL_RESTART_MASK)
+
 /* Auto exposure */
 #define AE_CELLS            4096        /* 2x2 cells sampled per frame */
 #define AE_SETTLE_FRAMES    3           /* frames until a change is fully visible */
@@ -161,7 +176,9 @@ enum {
 
 struct fpga {
     volatile uint32_t *csr;
-    uint8_t  *fb;
+    const uint8_t *fb;
+    int       fb_fd;                    /* /dev/cam_buffers: fb is cached; -1: it is not */
+    uint32_t  fb_offset;                /* of fb in it */
     uint32_t  fb_base, fb_size, stride, nbufs;
     struct image_cfg applied;
     int       running;
@@ -209,6 +226,47 @@ static void *map_phys(uint32_t addr, size_t len)
         return NULL;
     }
     return p;
+}
+
+/* The driver in software/cam_buffers maps the frame buffers through the cache, so that
+ * sending an image takes much less time. Without it: uncached, from /dev/mem. */
+static int map_frame_buffers(struct fpga *f)
+{
+    FILE *p = fopen("/sys/module/cam_buffers/parameters/base", "r");
+    unsigned base;
+
+    f->fb_fd = -1;
+    if (p) {
+        if (fscanf(p, "%u", &base) == 1 && f->fb_base >= base)
+            f->fb_fd = open("/dev/cam_buffers", O_RDONLY);
+        fclose(p);
+    }
+    if (f->fb_fd >= 0) {
+        void *fb = mmap(NULL, f->fb_size, PROT_READ, MAP_SHARED, f->fb_fd,
+                        (off_t)(f->fb_offset = f->fb_base - base));
+
+        if (fb != MAP_FAILED) {
+            f->fb = fb;
+            return 0;
+        }
+        perror("camd: /dev/cam_buffers");
+        close(f->fb_fd);
+        f->fb_fd = -1;
+    }
+    f->fb = map_phys(f->fb_base, f->fb_size);
+    return f->fb ? 0 : -1;
+}
+
+/* The FPGA has written these bytes: the caches may hold older ones. */
+static void fpga_prepare(struct frame_source *src, const uint8_t *data, size_t len)
+{
+    struct fpga *f = src->priv;
+    struct cam_buffers_range r = {
+        .offset = f->fb_offset + (uint32_t)(data - f->fb), .length = (uint32_t)len,
+    };
+
+    if (f->fb_fd >= 0 && ioctl(f->fb_fd, CAM_BUFFERS_NEW_DATA, &r) < 0)
+        perror("camd: CAM_BUFFERS_NEW_DATA");
 }
 
 /* Refuse to let the FPGA write into memory Linux is using. */
@@ -404,12 +462,21 @@ static uint32_t isp_format(const struct image_cfg *img)
            img->pixel_format == PFNC_MONO8 ? ISP_FMT_MONO : ISP_FMT_RAW;
 }
 
+/* The image and the average of the noise reduction share the FPGA's way into the memory.
+ * Measured with RGB8, 2592 pixels wide: 260 MB/s work, 327 MB/s (the sensor's shortest
+ * lines) do not. So with noise reduction the lines get as long as this budget needs. Only
+ * RGB8 reaches it, and then the image alone is still more than the network carries.
+ *
+ * RGB8 in full resolution needs the lower number for one more reason: only three buffers
+ * fit then, and sending takes about 190 ms. At 9 fps the FPGA is back after 220 ms. */
+#define WRITE_BUDGET    210e6           /* bytes per second */
+
 /* What the sensor must send: the image before the pipeline bins it. */
 static struct mt9p001_mode sensor_mode(const struct fpga *f, const struct image_cfg *img)
 {
     uint32_t db = digital_binning(img);
 
-    return (struct mt9p001_mode){
+    struct mt9p001_mode m = {
         .width = img->width * db, .height = img->height * db,
         .offset_x = img->offset_x * db, .offset_y = img->offset_y * db,
         .binning = img->binning, .skip_rows = (int)img->skip_rows,
@@ -417,6 +484,13 @@ static struct mt9p001_mode sensor_mode(const struct fpga *f, const struct image_
         .gain = f->opts.gain, .wb_red = f->opts.wb_red, .wb_blue = f->opts.wb_blue,
         .pixclk_hz = f->pixclk_hz, .hb_min = f->hb_min,
     };
+
+    if (img->noise_reduction && img->test_pattern == TEST_PATTERN_OFF) {
+        double bytes = cam_payload_size(img) / (double)m.height + m.width * 8 / 5.0;
+
+        m.line_min = (uint32_t)ceil(bytes / WRITE_BUDGET * f->pixclk_hz / 2.0);
+    }
+    return m;
 }
 
 /* ── Sampling the pixel bus ──────────────────────────────────────────────── */
@@ -808,31 +882,37 @@ static int phase_calibrate(struct fpga *f, int verbose)
     return f->eye_ps;
 }
 
-/* An eye this far from the nearest bad sampling point is taken as good. */
-#define MARGIN_MIN_PS   1500
-
 /*
- * Power the sensor up at `want_hz`, or (want_hz <= 0) at the fastest of its
- * pixel clocks at which the bus can be sampled with MARGIN_MIN_PS to spare,
+ * Power the sensor up at `want_hz`, or (want_hz <= 0) at the first of the
+ * pixel clocks below at which the bus can be sampled with enough to spare,
  * and calibrate the sampling. Returns 0 with f->pixclk_hz and f->eye_ps set
  * (eye_ps 0: no clean sampling found, the image will have errors), or -1
  * without a sensor.
  */
 static int sensor_start(struct fpga *f, double want_hz, uint16_t *version, int verbose)
 {
-    /* 48 and 96 MHz are left to --pixclk-mhz: with the D5M's flat cable 48
-     * leaves about 1 ns and 96 nothing; with the D5M directly on the board
-     * 96 leaves about 0.5 ns (doc/engineering-notebook.md). */
-    static const double rates[] = { 32e6, 24e6 };
+    /* With the D5M directly on the board 96 MHz leaves about 1 ns, so there any
+     * distance will do. With its flat cable no point reads
+     * right at 96 MHz, and 32 leaves 4 ns. 48 MHz is left to --pixclk-mhz: over the
+     * cable it leaves 1 ns or less (doc/engineering-notebook.md). */
+    static const struct {
+        double hz;
+        int    margin_ps;                   /* least distance to the nearest bad point */
+    } rates[] = { { 96e6, 1 }, { 32e6, 1500 }, { 24e6, 0 } };
+    const size_t n = sizeof(rates) / sizeof(rates[0]);
 
     f->phase = (int16_t)(f->csr[CSR_PHASE] & 0xFFFF);
 
-    for (size_t i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
-        double hz = want_hz > 0 ? want_hz : rates[i];
+    for (size_t i = 0; i < n; i++) {
+        double hz = want_hz > 0 ? want_hz : rates[i].hz;
         int margin = 0;
 
+        /* At 96 MHz slow edges leave more room: they disturb the neighbouring lines less. */
+        mt9p001_output_slew(f->opts.dout_slew >= 0 ? (unsigned)f->opts.dout_slew :
+                            hz > 90e6 ? MT9P001_DOUT_SLEW_96MHZ : MT9P001_DOUT_SLEW_DEFAULT,
+                            MT9P001_PIXCLK_SLEW_DEFAULT);
         /* Now and then the sensor sends malformed frames after its clock
-         * switched to the PLL: start it again. */
+         * switched to the PLL: start it again. Each attempt takes 6 s. */
         for (int attempt = 0; attempt < 3 && !margin; attempt++) {
             if (sensor_power_up(f->csr, &f->i2c, version, hz) < 0)
                 return -1;
@@ -841,10 +921,10 @@ static int sensor_start(struct fpga *f, double want_hz, uint16_t *version, int v
                 fprintf(stderr, "pixel clock %.0f MHz:\n", hz / 1e6);
             margin = phase_calibrate(f, verbose);
         }
-        if (want_hz > 0 || margin >= MARGIN_MIN_PS || i + 1 == sizeof(rates) / sizeof(rates[0]))
+        if (want_hz > 0 || margin >= rates[i].margin_ps)
             break;
-        if (margin)
-            fprintf(stderr, "camd: that is too little; trying a slower pixel clock\n");
+        fprintf(stderr, "camd: %strying a slower pixel clock, %.0f MHz\n",
+                margin ? "that is too little; " : "", rates[i + 1].hz / 1e6);
     }
     return 0;
 }
@@ -1001,6 +1081,14 @@ static void stop_writer(struct fpga *f)
     f->running = 0;
 }
 
+/* Bytes of the frame-buffer region that the noise reduction needs. */
+static uint32_t denoise_size(const struct fpga *f, const struct image_cfg *img)
+{
+    if (!img->noise_reduction || img->test_pattern != TEST_PATTERN_OFF)
+        return 0;
+    return ((f->sensor_width + 4) / 5 * 8 * f->sensor_height + 4095) & ~4095u;
+}
+
 static int same_cfg(const struct image_cfg *a, const struct image_cfg *b)
 {
     return a->width == b->width && a->height == b->height &&
@@ -1008,18 +1096,21 @@ static int same_cfg(const struct image_cfg *a, const struct image_cfg *b)
            a->pixel_format == b->pixel_format && a->test_pattern == b->test_pattern &&
            a->frame_rate == b->frame_rate && a->binning == b->binning &&
            a->skip_rows == b->skip_rows && a->digital_binning == b->digital_binning &&
-           a->color_correction == b->color_correction && a->srgb == b->srgb;
+           a->color_correction == b->color_correction && a->srgb == b->srgb &&
+           a->noise_reduction == b->noise_reduction;
 }
 
 static int start_writer(struct fpga *f, const struct image_cfg *img)
 {
     uint32_t db = digital_binning(img), log2 = db == 4 ? 2 : db == 2 ? 1 : 0;
+    uint32_t average = denoise_size(f, img), room = f->fb_size - average;
 
     stop_writer(f);
+    f->csr[DENOISE_CTRL] = 0;
     f->timeout_ns = FRAME_TIMEOUT_NS;
     /* As many buffers as fit, each one image long. */
     f->stride = (cam_payload_size(img) + 4095) & ~4095u;
-    f->nbufs = f->fb_size / f->stride > 16 ? 16 : f->fb_size / f->stride;
+    f->nbufs = room / f->stride > 16 ? 16 : room / f->stride;
     if (f->nbufs < 2) {
         fprintf(stderr, "camd: frame-buffer region too small for this image\n");
         return -1;
@@ -1043,16 +1134,21 @@ static int start_writer(struct fpga *f, const struct image_cfg *img)
         isp_load_gamma(f, (int)img->srgb);
         isp_set_gains(f, &r);
         f->csr[CSR_ISP_CTRL] = isp_format(img) | log2 << 4;
+        if (average) {
+            f->csr[DENOISE_BASE_ADDR] = f->fb_base + room;
+            f->csr[DENOISE_STRENGTH] = img->noise_reduction;
+            f->csr[DENOISE_CTRL] = DENOISE_ON;
+        }
         f->csr[CSR_FRAME_INTERVAL] = 0;               /* the sensor paces frames */
         f->timeout_ns += (uint64_t)(3e9 / r.frame_rate);
-        fprintf(stderr, "camd: %s %ux%u+%u+%u, binning %u%s x %u, at %.3f fps, "
-                "exposure %.0f us, gain 0x%02x\n",
+        fprintf(stderr, "camd: %s %ux%u+%u+%u, binning %u%s x %u, noise reduction %u, "
+                "at %.3f fps, exposure %.0f us, gain 0x%02x\n",
                 img->pixel_format == PFNC_RGB8 ? "RGB8" :
                 img->pixel_format == PFNC_MONO8 ? "Mono8" : "BayerGR8",
                 img->width, img->height,
                 img->offset_x, img->offset_y, img->binning ? img->binning : 1,
                 img->binning > 1 && img->skip_rows ? " (rows skipped)" : "", db,
-                r.frame_rate, r.exposure_us, r.gain_green);
+                img->noise_reduction, r.frame_rate, r.exposure_us, r.gain_green);
     } else {
         f->csr[CSR_ISP_CTRL] = ISP_FMT_RAW;
         f->csr[CSR_FRAME_INTERVAL] = (uint32_t)(FABRIC_CLK_HZ / img->frame_rate);
@@ -1084,9 +1180,11 @@ static int start_writer(struct fpga *f, const struct image_cfg *img)
  * second, with the best so far, while the lens is turned. Noise counts in the
  * measure and depends on gain, so it pauses while the auto exposure moves and
  * the best starts over afterwards. */
-static void focus_run(struct fpga *f)
+static void focus_run(struct frame_source *src)
 {
+    struct fpga *f = src->priv;
     const struct image_cfg *img = &f->applied;
+    const uint8_t *frame;
     double v;
 
     if (f->ae_moving)
@@ -1097,8 +1195,9 @@ static void focus_run(struct fpga *f)
         now_ns() - f->focus_ns < 1000000000ull)
         return;
     f->focus_ns = now_ns();
-    v = ae_focus(f->fb + (size_t)((f->csr[CSR_STATUS] >> 8) & 0xF) * f->stride,
-                 img->width, img->height, AE_CELLS);
+    frame = f->fb + (size_t)((f->csr[CSR_STATUS] >> 8) & 0xF) * f->stride;
+    fpga_prepare(src, frame, cam_payload_size(img));
+    v = ae_focus(frame, img->width, img->height, AE_CELLS);
     if (v > f->focus_best)
         f->focus_best = v;
     fprintf(stderr, "camd: focus %6.2f  (best %6.2f)%s\n", v, f->focus_best,
@@ -1183,6 +1282,11 @@ static const uint8_t *fpga_next(struct frame_source *src, const struct image_cfg
         }
     }
 
+    /* With three buffers the FPGA comes back to this image after two more, and sending
+     * takes almost that long (see WRITE_BUDGET): only an image that is complete
+     * just now will do. */
+    if (f->nbufs == 3 && f->last_count)
+        f->last_count = f->csr[CSR_FRAME_COUNT];
     deadline = now_ns() + f->timeout_ns;
     while ((count = f->csr[CSR_FRAME_COUNT]) == f->last_count) {
         if (now_ns() > deadline) {
@@ -1201,7 +1305,7 @@ static const uint8_t *fpga_next(struct frame_source *src, const struct image_cfg
         f->overruns += count - f->last_count - 1;   /* frames skipped by the streamer */
     f->last_count = count;
     ae_run(f);
-    focus_run(f);
+    focus_run(src);
     return f->fb + (size_t)((status >> 8) & 0xF) * f->stride;
 }
 
@@ -1220,7 +1324,7 @@ static void fpga_preview(struct frame_source *src, const struct image_cfg *img)
     if (!f->running || !same_cfg(&f->applied, &p))
         start_writer(f, &p);
     ae_run(f);
-    focus_run(f);
+    focus_run(src);
 }
 
 static void fpga_poll(struct frame_source *src)
@@ -1281,9 +1385,12 @@ static void fpga_close(struct frame_source *src)
 
     stop_writer(f);
     f->csr[CSR_SENSOR_CTRL] = 0;                      /* sensor in reset, unclocked */
+    f->csr[DENOISE_CTRL] = 0;
     if (f->hdmi)
         f->csr[HDMI_CTRL] = 0;
-    munmap(f->fb, f->fb_size);
+    munmap((void *)f->fb, f->fb_size);
+    if (f->fb_fd >= 0)
+        close(f->fb_fd);
     munmap((void *)f->csr, 4096);
     free(f);
     free(src);
@@ -1316,8 +1423,7 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         fprintf(stderr, "camd: frame-buffer region too small\n");
         goto fail;
     }
-    f->fb = map_phys(fb_base, fb_size);
-    if (!f->fb)
+    if (map_frame_buffers(f) < 0)
         goto fail;
 
     release_f2h_bridge();
@@ -1328,8 +1434,6 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
     f->opts = *opts;
     f->hb_min = MT9P001_HBMIN_DEFAULT;
     f->pixclk_hz = 24e6;
-    if (opts->dout_slew >= 0)
-        mt9p001_output_slew((unsigned)opts->dout_slew, MT9P001_PIXCLK_SLEW_DEFAULT);
     if (sensor_start(f, opts->pixclk_hz, &version, 0) == 0) {
         f->sensor = 1;
         fprintf(stderr, "camd: MT9P001 chip version 0x%04x, pixel clock %.0f MHz\n", version,
@@ -1359,12 +1463,13 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
 
     *src = (struct frame_source){
         .name = "fpga", .paced = 0, .next = fpga_next, .preview = fpga_preview,
-        .poll = fpga_poll,
+        .poll = fpga_poll, .prepare = fpga_prepare,
         .max_frame_rate = fpga_max_frame_rate, .counters = fpga_counters,
         .close = fpga_close, .has_sensor = f->sensor, .rgb_needs_sensor = 1, .priv = f,
     };
-    fprintf(stderr, "camd: FPGA source, %u MB of frame buffers at 0x%08x\n",
-            fb_size >> 20, fb_base);
+    fprintf(stderr, "camd: FPGA source, %u MB of frame buffers at 0x%08x, %s\n",
+            fb_size >> 20, fb_base, f->fb_fd >= 0 ? "cached" :
+            "not cached (cam_buffers.ko is not loaded)");
     return src;
 fail:
     if (f && f->csr)
@@ -1408,9 +1513,7 @@ int source_fpga_sensor_test(double pixclk_hz, int dout_slew)
     f.csr = csr;
     f.hb_min = MT9P001_HBMIN_DEFAULT;
     f.opts = (struct sensor_opts){ .exposure_us = 1000, .gain = 1.0, .wb_red = 1.0,
-                                   .wb_blue = 1.0 };
-    if (dout_slew >= 0)
-        mt9p001_output_slew((unsigned)dout_slew, MT9P001_PIXCLK_SLEW_DEFAULT);
+                                   .wb_blue = 1.0, .dout_slew = dout_slew };
     if (sensor_start(&f, pixclk_hz, &version, 1) < 0) {
         fprintf(stderr, "sensor-test: no MT9P001 on I2C (SCLK/SDATA, RESETn, XCLKIN)\n");
         return 1;

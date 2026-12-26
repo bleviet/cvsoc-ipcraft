@@ -12,7 +12,7 @@ The product plan with target, architecture and risks is in
 |---|---|
 | **M0: Throughput spike** | Done 2026-10-25: [ADR-001](adr/ADR-001-gvsp-packetization.md) accepted provisionally; end-to-end loss check pending a ≥1 Gbit/s receiver |
 | **M1: Walking skeleton** | GigE path done 2026-10-25: FPGA test pattern → DDR → `camd` → GVSP passes Aravis's `arv-test`. HDMI output moved to M2, see [M1](#m1-walking-skeleton) |
-| **M2: Sensor bring-up** | In progress: D5M → FPGA → DDR → `camd` → GVSP works, data lines verified; HDMI preview works (720p60). Upright image, Bayer phase confirmed, auto exposure and white balance. Pixel clock 32 MHz with per-line sampling, see [Sampling the pixel bus](#sampling-the-pixel-bus). See [M2](#m2-sensor-bring-up) |
+| **M2: Sensor bring-up** | In progress: D5M → FPGA → DDR → `camd` → GVSP works, data lines verified; HDMI preview works (720p60). Upright image, Bayer phase confirmed, auto exposure and white balance. Pixel clock 96 MHz with per-line sampling, see [Sampling the pixel bus](#sampling-the-pixel-bus). See [M2](#m2-sensor-bring-up) |
 | M3 | Not started |
 | **M4: Image pipeline** | Pulled forward, 2026-12-20: black level, white balance, demosaic, colour matrix, binning and gamma in the FPGA; `RGB8` and `Mono8` streams. See [Image pipeline in the FPGA](#image-pipeline-in-the-fpga) |
 | M5–M6 | Not started |
@@ -400,8 +400,9 @@ camd: HBmin 450, full-res max 3.66 fps at 25 MHz PIXCLK
   | 2, 3, 7 | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 |
 
   That was with PIXCLK as the capture clock. Since the FPGA samples the bus
-  with its own clock (2026-12-19) the DOUT slew rate no longer matters: the
-  margin at 32 MHz is the same with slew 0, 3 and 7. camd leaves DOUT at 7
+  with its own clock (2026-12-19) the DOUT slew rate no longer matters at 32 MHz: the
+  margin is the same with slew 0, 3 and 7. camd leaves DOUT at 7 (at 96 MHz it
+  [does matter](#without-the-cable-48-and-96-mhz), and camd takes 1)
   and sets PIXCLK, which is only observed, to 2 (R0x07 = 0x1D02);
   `--dout-slew` changes it.
 - **The sensor's test pattern is invisible with Row BLC on.** It enters the
@@ -463,8 +464,8 @@ phases per tap, 120 sampling points 0.52 ns apart:
    worst line the most distance to a bad point, and for every data line the
    tap in the middle of its good range.
 
-It tries 32 MHz first and falls back to 24 MHz if the distance is under
-1.5 ns. `camd --sensor-test` prints the map, then checks every data line
+It tries 96 MHz first, where any distance will do. If no point reads right in three
+attempts, it takes 32 MHz, and 24 MHz if the distance is under 1.5 ns there. `camd --sensor-test` prints the map, then checks every data line
 with constant fields (all 0, all 1, alternating, walking 1):
 
 ```text
@@ -487,7 +488,7 @@ What was measured on the DE10-Nano with the D5M on its 40-pin flat cable
 | 96 MHz | none: DOUT[11:8] have no point that reads all patterns | 38 % | `--pixclk-mhz 96`, [without the cable only](#without-the-cable-48-and-96-mhz) |
 | 64 MHz | malformed frames at every point | | the sensor's PLL, see below |
 | 48 MHz | 0.5–1.3 ns | under 0.001 % at the calibrated point; 4.6 % one tap away | `--pixclk-mhz 48` |
-| **32 MHz** | 3.6–4.9 ns | under 0.001 % | default |
+| **32 MHz** | 3.6–4.9 ns | under 0.001 % | taken over the cable |
 | 24 MHz | 5.5–11.5 ns | under 0.001 % | fallback, `--pixclk-mhz 24` |
 
 ("Wrong pixels": of a still scene, the pixels more than 40/255 from their
@@ -533,7 +534,7 @@ median over 9 frames, at gain 8 to 12. Under 0.001 % is the noise.)
   (the way out of an I/O cell takes up to 4 ns, and the clock reaches it
   1 ns later than the fabric). 96 MHz meets timing with 2.3 ns to spare,
   and the clock phase steps give the resolution anyway.
-- The calibration takes 10 to 20 s at every start of camd. It holds until
+- The calibration takes about 6 s per attempt at every start of camd. It holds until
   the sensor is reset; temperature drift is not tracked.
 
 ### Without the cable: 48 and 96 MHz
@@ -553,8 +554,8 @@ limit. The FPGA needed no change: `d5m_sampler` also works with one cycle per pi
 and `test_sensor_pixel_of_one_sample_cycle` covers it.
 
 ```bash
-make sensor-test BOARD=de10nano PIXCLK_MHZ=96     # the margin of this board and camera
-make run-camd    BOARD=de10nano PIXCLK_MHZ=96
+make sensor-test BOARD=de10nano     # the margin of this board and camera
+make run-camd    BOARD=de10nano
 ```
 
 Received by the viewer on Windows, 5 to 6 s per mode, USB 3 network adapter, direct cable, no frame lost:
@@ -572,8 +573,24 @@ arrived, so full resolution and `RGB8` were limited by the way to the PC, see
 of 3796 on the board (`ip link set eth0 mtu 3796`), at least that on the PC, and
 `VIEWER_ARGS="--packet-size 3796"`.
 
-32 MHz stays the default. At 96 MHz 0.5 ns is one step of the calibration, it was one start on one
-board, and nothing follows a drift with the temperature: a long run is still to be done.
+**96 MHz is the default** since 2026-12-26. The table above is with fast edges of the data outputs
+(slew rate 7). Then the line DOUT[9] read right at a single point, and starts were luck: in one series 4 of
+11 attempts failed, in a later one 13 of 15. Slower edges disturb the neighbouring lines less:
+
+| Slew rate (`--dout-slew`) | Good points in a row, worst line | |
+|---|---|---|
+| 7, 5, 4, 3, 2 | 1 | |
+| **1** | **4** | default at 96 MHz |
+| 0 | none | |
+
+With slew rate 1 the distance to the nearest bad point is 1.0 ns, and 9 of 9 starts found it at the first attempt. In areas
+of the image without motion, 0.0003 % of the pixels were more than 40/255 from their median over 9 frames, and 0.0009 % with
+slew rate 7 (2026-12-26). At the other pixel clocks the slew rate stays 7.
+
+If no attempt works, as over the cable, camd takes 32 MHz after about 25 s.
+
+All of this is one board and one camera, and nothing follows a drift with the temperature. 5 minutes of streaming lost
+no frame (with slew rate 7); a longer run is still to be done.
 
 ### Full sensor speed: what limits the stream
 
@@ -599,10 +616,45 @@ flow control on again and two sending threads:
 
 - **The kernel's copy from the uncached frame buffer is the cost.** `gvsp.c` now has a helper thread: both take
   batches of 32 packets of a frame in turn. Batches can arrive out of order, so a receiver must go by the
-  packet ID. Cached buffers (ADR-001, M5) are still the way to more reserve.
+  packet ID. Cached buffers give more reserve, see below.
 - **USB 2.0 is easy to miss:** Windows shows 1 Gbit/s for the network link in both cases. If the rate stays near
   45 MB/s in every mode, use a USB 3 port and cable, or a network port of the PC itself.
 - **`RGB8` at full resolution** would need 212 MB/s, more than Gigabit Ethernet has. Use `BayerGR8`, or binning.
+- **Frames get lost in the PC, too.** The Intel I211 discarded packets while the PC was busy: 22 to 30 of 184 frames
+  were incomplete during an FPGA build, 6 of 184 without it. With 2048 instead of 256 receive buffers (Windows: properties of the
+  adapter, "Receive Buffers") the next measurements had none.
+- **The board loses large packets that it receives** when its MTU is 3796: of pings with 3000 bytes none came back, of
+  small ones all. The stream is not affected, but copying a file to the board stalls. A route that asks the PC for small TCP
+  packets helps: `ip route replace <network> dev eth0 advmss 1460`.
+
+#### Images through the cache
+
+ARMv7 maps memory that Linux does not manage uncached, and then every read of the kernel's copy waits for the DDR3. The driver
+`software/cam_buffers` (`make load-driver`) maps the images cached, read-only. Before camd reads a part of a new image, it
+tells the driver to drop what the caches hold of it, because the FPGA writes past them. Nobody writes through this
+mapping, so no cache line is ever dirty.
+
+`BayerGR8` in full resolution, 96 MHz, packets of 3796 bytes, two sending threads (2026-12-26):
+
+| Images | Noise reduction | Received | Both cores busy |
+|---|---|---|---|
+| uncached | off | 14.1 fps | about 90 % |
+| uncached | on | 10.8 fps | not measured |
+| cached | off | 14.1 fps | 62 % |
+| cached | on | **14.1 fps** | 76 % |
+
+`verify-stream` finds every pixel right with the cached images, with 1500 and 3796 bytes per packet.
+
+#### A fixed address for a direct cable
+
+Without a router the board gets another address at every start. These two commands, in a script in
+`/etc/init.d` that runs before `S40network`, give it a fixed one in addition. The PC takes an address from the same
+network by itself. A new SD card image does not have the script.
+
+```bash
+ip addr replace 169.254.41.94/16 brd + dev eth0 label eth0:0
+ip route replace 169.254.0.0/16 dev eth0 src 169.254.41.94 advmss 1460
+```
 
 ### Image pipeline in the FPGA
 
@@ -668,6 +720,46 @@ RGB8 (3 bytes per pixel) or Mono8 ──► 64-bit words ──► async_fifo �
   skipped whole, none are torn). `DigitalBinning` 2 brings the full field
   of view as 1296 × 972 `RGB8` at the full 4.7 fps.
 
+### Noise reduction in the FPGA
+
+`NoiseReduction` (viewer: "Image pipeline") averages every pixel with its own past before the image pipeline, in
+[`ip/temporal_denoise`](../../ip/temporal_denoise/docs/temporal_denoise_registers.md). A block of 5 x 4 pixels that changes more than
+the noise starts again, so moving things leave no trail. The reasons are in [ADR-010](adr/ADR-010-noise-reduction.md).
+
+Grain on flat areas of single `BayerGR8` images, in steps of 8 bits (2026-12-26, a room, exposure settled, full
+resolution at 14.1 fps, no image lost):
+
+| Brightness | Off | Normal (4 frames) | Strong (12 frames) |
+|---|---|---|---|
+| 20 to 60 | 3.7 | 1.9 | 1.6 |
+| 60 to 110 | 6.1 | 2.8 | 2.1 |
+| 110 to 200 | 7.5 | 3.5 | 2.6 |
+
+So "Normal" leaves about half of it and "Strong" 35 to 44 %. This includes what an average over time cannot remove, such as
+small differences between the pixels. What changes from image to image fell from 5.7 to 1.9 with "Normal", to 33 %:
+exactly what a new frame with a weight of 1/5 gives. For "Strong" (1/13) that would be 20 %.
+
+The filter reads and writes its average at the pace of the sensor: 114 MB/s each way. What that took:
+
+- **Two ports.** One Avalon port that reads and writes in turn reached only 69 MB/s each way: Platform Designer lets it change
+  direction only when all answers are there.
+- **Images through the cache.** With the filter's traffic the uncached copy was too slow, see
+  [above](#images-through-the-cache).
+- **The last lines at the sensor's pace.** The filter holds 4 lines back. At first it sent them at full speed after the
+  last line: in `RGB8` that is 288 MB/s, too much for the FIFO behind it, and every image was lost.
+- **Longer lines for `RGB8`.** Image and average together need 327 MB/s at the sensor's shortest lines, which overflows in every
+  frame; 260 MB/s work. camd makes the lines longer (`WRITE_BUDGET` in `source_fpga.c`).
+
+| Format with noise reduction | Sensor | Received |
+|---|---|---|
+| `BayerGR8`, `Mono8`, full resolution | 14.05 fps | 14.1 to 14.2 fps |
+| `RGB8`, full resolution | 9.0 fps (14.05 without) | 4.6 fps (5.2 without) |
+| `RGB8`, `DigitalBinning` 2 | 14.05 fps | 14.2 fps |
+| `RGB8`, sensor binning 2 | 34.3 fps | 22.8 fps |
+| `BayerGR8`, 640 x 480 | 60 fps | 60 fps |
+
+(Measured over 4 to 8 s, so 1 % more or less is chance.) The register `FAULTS` stayed 0 in all of them.
+
 ### Binning: the full field of view at a higher frame rate
 
 At the 32 MHz pixel clock the sensor needs 213 ms for a full-resolution frame. The
@@ -710,8 +802,7 @@ than the sensor reads. Frames are skipped whole, none are torn:
 48 MHz (`camd --pixclk-mhz 48`) is the fastest pixel clock the flat cable
 allows, with 0.5 ns of margin (see
 [Sampling the pixel bus](#sampling-the-pixel-bus)): in this measurement
-the first calibration found no sampling point and the second did. 32 MHz
-is the default.
+the first calibration found no sampling point and the second did.
 
 - **Columns are always binned** (averaged in the sensor): it shortens the
   row and costs nothing.
@@ -956,7 +1047,8 @@ With the board cabled to a Windows PC:
    opens the page. `--host <ip>` skips the search. On Linux it is
    `python3 client/viewer.py`.
 
-**Noise reduction** (Display tab: Off, Normal, Strong) averages every value with its own past, before the
+**Noise reduction** (Display tab: Off, Normal, Strong) works in the browser, for cameras or formats without
+[the one in the FPGA](#noise-reduction-in-the-fpga); use one of the two. It averages every value with its own past, before the
 demosaicing. Each block of 4 x 4 pixels compares its change with the noise that the page measures in the
 same frame, per level of brightness, and starts again where something moves. Simulated: 0.38 (Normal) and
 0.22 (Strong) of the noise stays, and a moving object leaves no trail. While the whole camera moves there is little gain.
@@ -1035,8 +1127,8 @@ problems (`CaptureOverflows`, `CaptureBadFrames`).
 - **Faster pixel clock:** limited by the flat cable, not by the FPGA or the
   sensor (see [Sampling the pixel bus](#sampling-the-pixel-bus)). 48 MHz
   works with about 1 ns to spare (`--pixclk-mhz 48`). Without the cable
-  [96 MHz works](#without-the-cable-48-and-96-mhz) with 0.5 ns; open is a
+  [96 MHz works](#without-the-cable-48-and-96-mhz) with 1.0 ns; open is a
   soak test over temperature.
-- **Calibration time and drift:** 10 to 20 s at every start; no tracking
+- **Calibration time and drift:** 6 s or more at every start; no tracking
   while streaming.
 - **Color matrix:** not calibrated for this sensor and lens.

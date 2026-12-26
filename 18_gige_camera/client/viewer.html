@@ -377,6 +377,14 @@
         <input id="skipRows" type="checkbox">
       </label>
       <h2>Image pipeline <span class="tag">in the FPGA</span></h2>
+      <div class="field" title="The FPGA averages each part of the picture over time, and starts again where something moves. For every pixel format; not for test patterns.">
+        <span class="label">Noise reduction <output>every format</output></span>
+        <select id="camNoise" data-seg="Noise reduction in the camera">
+          <option value="0" data-short="Off">Off</option>
+          <option value="4" data-short="Normal" title="Normal: average of 4 frames">Normal: average of 4 frames</option>
+          <option value="12" data-short="Strong" title="Strong: average of 12 frames, settles in a second or two">Strong: average of 12 frames</option>
+        </select>
+      </div>
       <div class="field">
         <span class="label">Pixel format</span>
         <select id="format" data-seg="Pixel format">
@@ -395,7 +403,7 @@
       </div>
       <label class="switch"><span>Color correction</span><input id="camColor" type="checkbox"></label>
       <label class="switch"><span>sRGB curve</span><input id="camGamma" type="checkbox"></label>
-      <p class="note" id="pipelineNote" hidden>Raw Bayer frames bypass the pipeline: these settings need RGB8 or Mono8.</p>
+      <p class="note" id="pipelineNote" hidden>Raw Bayer frames bypass the rest of the pipeline: these settings need RGB8 or Mono8.</p>
     </div>
 
     <div class="panel" role="tabpanel" id="panelRegion" aria-labelledby="tabRegion" hidden>
@@ -443,7 +451,7 @@
           <option value="hold" data-short="Hold" title="Hold the current correction">Hold the current correction</option>
         </select>
       </div>
-      <div class="field" title="Averages each part of the picture over time, and starts again where something moves. For grain in little light.">
+      <div class="field" title="The same in this page, on what the camera sends: for a camera without its own noise reduction, or in addition to it.">
         <span class="label">Noise reduction <output id="sNoise">off</output></span>
         <select id="denoise" data-seg="Noise reduction">
           <option value="0" data-short="Off" title="Off (every frame as it came)">Off (every frame as it came)</option>
@@ -989,7 +997,7 @@ function loadForm(c) {
   $("width").max = c.width_max; $("height").max = c.height_max;
   $("binning").value = c.binning; $("skipRows").checked = c.skip_rows === 1;
   $("skipRows").disabled = c.binning === 1;
-  $("digitalBinning").value = c.digital_binning;
+  $("digitalBinning").value = c.digital_binning; $("camNoise").value = c.noise_reduction;
   $("camColor").checked = c.color_correction === 1; $("camGamma").checked = c.gamma_srgb === 1;
   pipelineControls(c.pixel_format);
   $("fps").value = c.fps; $("fps").max = c.fps_max;
@@ -1027,6 +1035,7 @@ function formConfig() {
     binning: Number($("binning").value), skip_rows: $("skipRows").checked ? 1 : 0,
     digital_binning: Number($("digitalBinning").value),
     color_correction: $("camColor").checked ? 1 : 0, gamma_srgb: $("camGamma").checked ? 1 : 0,
+    noise_reduction: Number($("camNoise").value),
     fps: $("fpsMax").checked ? 0 : Number($("fps").value) || 0,
   };
 }

@@ -81,7 +81,7 @@ export const phases = [
   { id: "p17", tag: "17", title: "OPC UA", track: "os", cores: [],
     summary: "The protocol of industrial automation.",
     folders: ["17_opcua_hps_led"] },
-  { id: "p18", tag: "18", title: "A GigE Vision camera", track: "cam", cores: ["cam_frame_writer", "hdmi_preview"],
+  { id: "p18", tag: "18", title: "A GigE Vision camera", track: "cam", cores: ["cam_frame_writer", "hdmi_preview", "temporal_denoise"],
     summary: "Existing VHDL described with IPCraft: a network camera.",
     folders: ["18_gige_camera"] },
 ];
@@ -163,6 +163,7 @@ export const pages = [
   { src: "18_gige_camera/doc/adr/ADR-001-gvsp-packetization.md", section: "explanation", group: "camera", slug: "adr-001-gvsp-packetization", label: "ADR-001: GVSP packetization", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-008-frame-write-path.md", section: "explanation", group: "camera", slug: "adr-008-frame-write-path", label: "ADR-008: Frame write path", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-009-sensor-i2c.md", section: "explanation", group: "camera", slug: "adr-009-sensor-i2c", label: "ADR-009: Sensor I²C", phase: "p18" },
+  { src: "18_gige_camera/doc/adr/ADR-010-noise-reduction.md", section: "explanation", group: "camera", slug: "adr-010-noise-reduction", label: "ADR-010: Noise reduction", phase: "p18" },
 
   // ── Reference ────────────────────────────────────────────────────────────
   { src: "docs/reference_the_board.md", section: "reference", group: "board", slug: "the-board", label: "The board" },
@@ -172,6 +173,7 @@ export const pages = [
   { src: "ip/ddr3_test_master/docs/ddr3_test_master_registers.md", section: "reference", group: "cores", slug: "ddr3-test-master-registers", label: "ddr3_test_master", phase: "p15" },
   { src: "ip/cam_frame_writer/docs/cam_frame_writer_registers.md", section: "reference", group: "cores", slug: "cam-frame-writer-registers", label: "cam_frame_writer", phase: "p18" },
   { src: "ip/hdmi_preview/docs/hdmi_preview_registers.md", section: "reference", group: "cores", slug: "hdmi-preview-registers", label: "hdmi_preview", phase: "p18" },
+  { src: "ip/temporal_denoise/docs/temporal_denoise_registers.md", section: "reference", group: "cores", slug: "temporal-denoise-registers", label: "temporal_denoise", phase: "p18" },
 ];
 
 // Markdown that is not on the site.
