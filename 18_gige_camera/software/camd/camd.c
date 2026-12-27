@@ -29,7 +29,7 @@
 #include "util.h"
 
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
-#define CAMD_VERSION "0.5.0"
+#define CAMD_VERSION "0.5.1"
 #endif
 #define UPDATE_SOCKET_DEFAULT "/run/camera_update.sock"
 
