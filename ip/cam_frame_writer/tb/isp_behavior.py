@@ -20,7 +20,7 @@ from cam_frame_writer_behavior import (BAD_FRAMES, CAP_FLAGS, CAP_FRAMES, CAP_OV
 # CSR word indices of the ISP
 ISP_CTRL, ISP_BLACK, ISP_GAIN_R, ISP_GAIN_G, ISP_GAIN_B, ISP_CCM = 26, 27, 28, 29, 30, 31
 ISP_COMMIT, ISP_GAMMA, PHASE, CLK_DIV, CAP_BITS0, STAT = 40, 41, 42, 43, 44, 48
-CAP_PIXCLK = 60
+CAP_PIXCLK, ISP_COLUMN = 60, 63
 
 FMT = {"raw": 0, "rgb": 1, "mono": 2}
 BASE, STRIDE = 0x3C000000, 0x10000
@@ -39,11 +39,15 @@ def scene(w, h, seed):
 
 
 async def load_isp(csr, fmt="rgb", log2=0, black=0, gains=(256, 256, 256),
-                   m=isp_model.UNIT_MATRIX, table=None):
+                   m=isp_model.UNIT_MATRIX, table=None, columns=None, scales=(0, 0, 0)):
     await csr.write(ISP_CTRL, FMT[fmt] | (log2 << 4))
     await csr.write(ISP_BLACK, black)
-    for i, g in enumerate(gains):
-        await csr.write(ISP_GAIN_R + i, g)
+    for i, (g, s) in enumerate(zip(gains, scales)):
+        await csr.write(ISP_GAIN_R + i, g | (s << 16))
+    if columns is not None:
+        for odd_row, values in enumerate(columns):
+            for x, v in enumerate(values):
+                await csr.write(ISP_COLUMN, (odd_row << 28) | (x << 16) | (int(v) & 0x3FF))
     for i, c in enumerate(m):
         await csr.write(ISP_CCM + i, c & 0x1FFF)
     await csr.write(ISP_COMMIT, 1)
@@ -107,6 +111,40 @@ async def test_mono(dut):
     raw = scene(64, 16, 3)
     mem, csr, d5m, want = await run_frames(dut, raw, "mono", black=100, gains=(300, 256, 350),
                                            table=isp_model.srgb_table())
+    got = mem.read(BASE + STRIDE, len(want))
+    assert got == want, diff(got, want, 1, 64)
+
+
+def column_table(w, seed):
+    """Random corrections with both ends of the range."""
+    table = np.random.default_rng(seed).integers(-512, 512, (2, w))
+    table[:, 0], table[:, 1], table[:, -2], table[:, -1] = -512, 511, 511, -512
+    return table
+
+
+@cocotb.test()
+async def test_column_correction(dut):
+    """One value per column and row parity, with a factor per color: 1.0, less, and the
+    most. The scene has dark pixels (clamped at 0) and saturated ones (left alone)."""
+    raw = scene(64, 16, 7)
+    columns = column_table(64, 8)
+    for scales in ((256, 256, 256), (300, 77, 1025), (4095, 4095, 4095)):
+        cfg = dict(black=168, gains=(390, 256, 471), columns=columns, scales=scales)
+        mem, csr, d5m, want = await run_frames(dut, raw, "rgb", **cfg)
+        assert want != isp_model.process(raw, "rgb", black=168, gains=(390, 256, 471))
+        for buf in (0, 1):                      # the columns start again in every frame
+            got = mem.read(BASE + buf * STRIDE, len(want))
+            assert got == want, (scales, diff(got, want, 3, 64))
+        assert await csr.read(STAT) | (await csr.read(STAT + 1) & 0xFF) << 32 == \
+            isp_model.stats(raw, **cfg)["g"]
+
+
+@cocotb.test()
+async def test_column_correction_leaves_raw_alone(dut):
+    raw = scene(64, 16, 9)
+    mem, csr, d5m, _ = await run_frames(dut, raw, "raw", columns=column_table(64, 10),
+                                        scales=(4095, 4095, 4095))
+    want = (raw >> 4).astype(np.uint8).tobytes()
     got = mem.read(BASE + STRIDE, len(want))
     assert got == want, diff(got, want, 1, 64)
 

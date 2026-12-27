@@ -43,9 +43,9 @@ Captures frames of the TRDB-D5M camera, processes them and writes them to the DD
 | `0x64` | `BAD_FRAMES` | `read-only` | Sensor frames dropped for a wrong size since the reset |
 | `0x68` | `ISP_CTRL` | `read-write` | What the image pipeline writes for a sensor pixel |
 | `0x6C` | `ISP_BLACK` | `read-write` | Black level that is subtracted |
-| `0x70` | `ISP_GAIN_R` | `read-write` | White balance, gain of red |
-| `0x74` | `ISP_GAIN_G` | `read-write` | White balance, gain of green |
-| `0x78` | `ISP_GAIN_B` | `read-write` | White balance, gain of blue |
+| `0x70` | `ISP_GAIN_R` | `read-write` | White balance, gain of red, and its part of the column correction |
+| `0x74` | `ISP_GAIN_G` | `read-write` | White balance, gain of green, and its part of the column correction |
+| `0x78` | `ISP_GAIN_B` | `read-write` | White balance, gain of blue, and its part of the column correction |
 | `0x7C` | `ISP_CCM0` | `read-write` | Colour matrix, row 0, column 0 |
 | `0x80` | `ISP_CCM1` | `read-write` | Colour matrix, row 0, column 1 |
 | `0x84` | `ISP_CCM2` | `read-write` | Colour matrix, row 0, column 2 |
@@ -55,7 +55,7 @@ Captures frames of the TRDB-D5M camera, processes them and writes them to the DD
 | `0x94` | `ISP_CCM6` | `read-write` | Colour matrix, row 2, column 0 |
 | `0x98` | `ISP_CCM7` | `read-write` | Colour matrix, row 2, column 1 |
 | `0x9C` | `ISP_CCM8` | `read-write` | Colour matrix, row 2, column 2 |
-| `0xA0` | `ISP_COMMIT` | `write-only` | Any write takes over black level, gains and matrix with the next sensor frame |
+| `0xA0` | `ISP_COMMIT` | `write-only` | Any write takes over black level, gains, column correction and matrix with the next sensor frame |
 | `0xA4` | `ISP_GAMMA` | `write-only` | Sets one entry of the output table |
 | `0xA8` | `PHASE` | `read-write` | Moves the sampling clock in steps of 1/8 of a VCO period |
 | `0xAC` | `CLK_DIV` | `read-write` | Sampling of the pixel bus |
@@ -78,6 +78,7 @@ Captures frames of the TRDB-D5M camera, processes them and writes them to the DD
 | `0xF0` | `CAP_PIXCLK` | `read-only` | Levels of the PIXCLK pin during the last sensor frame |
 | `0xF4` | `SAMPLE_TAPS0` | `read-write` | Which sample the lines D0 to D7 use, 4 bits each |
 | `0xF8` | `SAMPLE_TAPS1` | `read-write` | Which sample the other lines use, 4 bits each |
+| `0xFC` | `ISP_COLUMN` | `write-only` | Sets one entry of the column correction, which is subtracted before the white balance |
 
 ---
 
@@ -321,27 +322,30 @@ Black level that is subtracted
 
 ## `ISP_GAIN_R` — Offset `0x70`
 
-White balance, gain of red
+White balance, gain of red, and its part of the column correction
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[11:0]` | `GAIN` | `read-write` | `0x100` | In 1/256, so 0x100 is 1.0 |
+| `[27:16]` | `COLUMNS` | `read-write` | `0x0` | What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction |
 
 ## `ISP_GAIN_G` — Offset `0x74`
 
-White balance, gain of green
+White balance, gain of green, and its part of the column correction
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[11:0]` | `GAIN` | `read-write` | `0x100` | In 1/256, so 0x100 is 1.0 |
+| `[27:16]` | `COLUMNS` | `read-write` | `0x0` | What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction |
 
 ## `ISP_GAIN_B` — Offset `0x78`
 
-White balance, gain of blue
+White balance, gain of blue, and its part of the column correction
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[11:0]` | `GAIN` | `read-write` | `0x100` | In 1/256, so 0x100 is 1.0 |
+| `[27:16]` | `COLUMNS` | `read-write` | `0x0` | What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction |
 
 ## `ISP_CCM0` — Offset `0x7C`
 
@@ -417,7 +421,7 @@ Colour matrix, row 2, column 2
 
 ## `ISP_COMMIT` — Offset `0xA0`
 
-Any write takes over black level, gains and matrix with the next sensor frame
+Any write takes over black level, gains, column correction and matrix with the next sensor frame
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
@@ -610,4 +614,14 @@ Which sample the other lines use, 4 bits each
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[23:0]` | `TAPS` | `read-write` | `0x555555` | D8 to D11, LINE_VALID, FRAME_VALID |
+
+## `ISP_COLUMN` — Offset `0xFC`
+
+Sets one entry of the column correction, which is subtracted before the white balance
+
+| Bits | Field | Access | Reset | Description |
+|------|-------|--------|-------|-------------|
+| `[9:0]` | `VALUE` | `write-only` | `0x0` | Signed, in 1/4 of a 12-bit step |
+| `[27:16]` | `COLUMN` | `write-only` | `0x0` | Column of the sensor image |
+| `[28:28]` | `ODD_ROW` | `write-only` | `0x0` | For the rows 1, 3, 5 ... of the image, otherwise for 0, 2, 4 ... |
 

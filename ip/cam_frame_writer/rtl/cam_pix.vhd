@@ -15,7 +15,8 @@ use work.cam_pkg.all;
 --        |
 --        +--------------------------------------------+     (FMT_RAW: the top
 --        |                                            |      8 bits, untouched)
---   black level   subtract `black`, clamp at 0        |
+--   isp_columns   subtract the column correction and  |
+--                 `black`, clamp at 0                 |
 --   white balance x gain_r / gain_g / gain_b (/256)   |
 --        |                                            |
 --   isp_window    5x5 neighbourhood ---- isp_stats    |
@@ -38,11 +39,11 @@ use work.cam_pkg.all;
 -- Configuration comes from the fabric clock domain:
 --   quasi-static (sampled at each frame start): enable, div, trim, max_width,
 --     max_lines (the size the sensor sends, before binning), fmt, bin
---   black, gains, matrix: taken over together when `commit` toggles, and used
+--   black, gains, col_scale, matrix: taken over together when `commit` toggles, and used
 --     from the next frame start, so a frame never mixes two settings. They
 --     must be stable when `commit` toggles and for 4 cycles after.
---   gamma table: written through its own port in the fabric clock domain
---     (dual-clock RAM); a change is visible at once.
+--   gamma table, column correction: written through their own ports in the
+--     fabric clock domain (dual-clock RAMs); a change is visible at once.
 --------------------------------------------------------------------------------
 entity cam_pix is
   port (
@@ -69,13 +70,19 @@ entity cam_pix is
     gain_r    : in  unsigned(11 downto 0);
     gain_g    : in  unsigned(11 downto 0);
     gain_b    : in  unsigned(11 downto 0);
+    col_scale_r : in unsigned(11 downto 0);
+    col_scale_g : in unsigned(11 downto 0);
+    col_scale_b : in unsigned(11 downto 0);
     matrix    : in  std_logic_vector(116 downto 0);
     commit    : in  std_logic;
 
-    gam_clk   : in  std_logic;
+    tab_clk   : in  std_logic;
     gam_we    : in  std_logic;
     gam_addr  : in  unsigned(11 downto 0);
     gam_data  : in  std_logic_vector(7 downto 0);
+    col_we    : in  std_logic;
+    col_addr  : in  unsigned(12 downto 0);
+    col_data  : in  std_logic_vector(9 downto 0);
 
     -- The noise reduction between capture and ISP: a frame starts with raw_start,
     -- the pixels come back some lines later, clean_done after the last one
@@ -121,6 +128,9 @@ architecture rtl of cam_pix is
   signal sh_gain_r, w_gain_r : unsigned(11 downto 0) := to_unsigned(256, 12);
   signal sh_gain_g, w_gain_g : unsigned(11 downto 0) := to_unsigned(256, 12);
   signal sh_gain_b, w_gain_b : unsigned(11 downto 0) := to_unsigned(256, 12);
+  signal sh_scale_r, w_scale_r : unsigned(11 downto 0) := (others => '0');
+  signal sh_scale_g, w_scale_g : unsigned(11 downto 0) := (others => '0');
+  signal sh_scale_b, w_scale_b : unsigned(11 downto 0) := (others => '0');
   signal sh_matrix, w_matrix : std_logic_vector(116 downto 0) := UNIT_MATRIX;
   signal fmt_f : std_logic_vector(1 downto 0) := (others => '0');
   signal bin_f : std_logic_vector(1 downto 0) := (others => '0');
@@ -129,8 +139,9 @@ architecture rtl of cam_pix is
   attribute altera_attribute of c_s1 : signal is
     "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS";
 
-  -- Black level and white balance
-  signal wx, wy : std_logic := '0';
+  -- White balance, after isp_columns has subtracted the black level
+  signal co_valid, co_sof, co_sat, co_xodd, co_yodd : std_logic;
+  signal co_data : unsigned(11 downto 0);
   signal b1_valid, b1_sof, b1_sat : std_logic := '0';
   signal b1_v, b1_gain : unsigned(11 downto 0) := (others => '0');
   signal b2_valid, b2_sof, b2_sat : std_logic := '0';
@@ -192,7 +203,6 @@ begin
   raw_lines <= std_logic_vector(f_lines);
 
   process (clk)
-    variable x, y : std_logic;
     variable rnd  : unsigned(24 downto 0);
     variable y16  : unsigned(15 downto 0);
   begin
@@ -206,6 +216,9 @@ begin
         sh_gain_r <= gain_r;
         sh_gain_g <= gain_g;
         sh_gain_b <= gain_b;
+        sh_scale_r <= col_scale_r;
+        sh_scale_g <= col_scale_g;
+        sh_scale_b <= col_scale_b;
         sh_matrix <= matrix;
       end if;
       if frame_start = '1' then
@@ -213,45 +226,25 @@ begin
         w_gain_r <= sh_gain_r;
         w_gain_g <= sh_gain_g;
         w_gain_b <= sh_gain_b;
+        w_scale_r <= sh_scale_r;
+        w_scale_g <= sh_scale_g;
+        w_scale_b <= sh_scale_b;
         w_matrix <= sh_matrix;
         fmt_f    <= fmt;
         bin_f    <= bin;
       end if;
 
-      -- ── Black level, then white balance ─────────────────────────────
-      b1_valid <= clean_valid;
-      b1_sof   <= clean_sof;
-      if clean_valid = '1' then
-        x := wx;
-        y := wy;
-        if clean_sof = '1' then
-          x := '0';
-          y := '0';
-        end if;
-        if unsigned(clean_data) > w_black then
-          b1_v <= unsigned(clean_data) - w_black;
-        else
-          b1_v <= (others => '0');
-        end if;
-        if clean_data(11 downto 4) = x"FF" then
-          b1_sat <= '1';
-        else
-          b1_sat <= '0';
-        end if;
-        if x = y then
-          b1_gain <= w_gain_g;
-        elsif y = '0' then
-          b1_gain <= w_gain_r;
-        else
-          b1_gain <= w_gain_b;
-        end if;
-        if clean_eol = '1' then
-          wx <= '0';
-          wy <= not y;
-        else
-          wx <= not x;
-          wy <= y;
-        end if;
+      -- ── White balance ───────────────────────────────────────────────
+      b1_valid <= co_valid;
+      b1_sof   <= co_sof;
+      b1_sat   <= co_sat;
+      b1_v     <= co_data;
+      if co_xodd = co_yodd then
+        b1_gain <= w_gain_g;
+      elsif co_yodd = '0' then
+        b1_gain <= w_gain_r;
+      else
+        b1_gain <= w_gain_b;
       end if;
 
       b2_prod  <= b1_v * b1_gain;
@@ -311,6 +304,17 @@ begin
     end if;
   end process;
 
+  columns_inst : entity work.isp_columns
+    port map (
+      clk => clk, black => w_black,
+      scale_r => w_scale_r, scale_g => w_scale_g, scale_b => w_scale_b,
+      tab_clk => tab_clk, tab_we => col_we, tab_addr => col_addr, tab_data => col_data,
+      in_valid => clean_valid, in_sof => clean_sof, in_eol => clean_eol,
+      in_data => clean_data,
+      out_valid => co_valid, out_sof => co_sof, out_sat => co_sat,
+      out_xodd => co_xodd, out_yodd => co_yodd, out_data => co_data
+    );
+
   window_inst : entity work.isp_window
     port map (
       clk => clk, width => f_width, height => f_lines,
@@ -355,13 +359,13 @@ begin
 
   gamma_r : entity work.isp_ram
     generic map (WIDTH => 8, ADDR_WIDTH => 12)
-    port map (gam_clk, gam_we, gam_addr, gam_data, clk, bd_r, gq_r);
+    port map (tab_clk, gam_we, gam_addr, gam_data, clk, bd_r, gq_r);
   gamma_g : entity work.isp_ram
     generic map (WIDTH => 8, ADDR_WIDTH => 12)
-    port map (gam_clk, gam_we, gam_addr, gam_data, clk, bd_g, gq_g);
+    port map (tab_clk, gam_we, gam_addr, gam_data, clk, bd_g, gq_g);
   gamma_b : entity work.isp_ram
     generic map (WIDTH => 8, ADDR_WIDTH => 12)
-    port map (gam_clk, gam_we, gam_addr, gam_data, clk, bd_b, gq_b);
+    port map (tab_clk, gam_we, gam_addr, gam_data, clk, bd_b, gq_b);
 
   pack_inst : entity work.isp_pack
     port map (

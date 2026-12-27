@@ -57,8 +57,11 @@
     <pFeature>CamFrameWriter_ISP_CTRL_BINNING</pFeature>
     <pFeature>CamFrameWriter_ISP_BLACK_LEVEL</pFeature>
     <pFeature>CamFrameWriter_ISP_GAIN_R_GAIN</pFeature>
+    <pFeature>CamFrameWriter_ISP_GAIN_R_COLUMNS</pFeature>
     <pFeature>CamFrameWriter_ISP_GAIN_G_GAIN</pFeature>
+    <pFeature>CamFrameWriter_ISP_GAIN_G_COLUMNS</pFeature>
     <pFeature>CamFrameWriter_ISP_GAIN_B_GAIN</pFeature>
+    <pFeature>CamFrameWriter_ISP_GAIN_B_COLUMNS</pFeature>
     <pFeature>CamFrameWriter_ISP_CCM0_VALUE</pFeature>
     <pFeature>CamFrameWriter_ISP_CCM1_VALUE</pFeature>
     <pFeature>CamFrameWriter_ISP_CCM2_VALUE</pFeature>
@@ -747,7 +750,7 @@
   </StructReg>
 
   <StructReg Comment="ISP_GAIN_R">
-    <ToolTip>White balance, gain of red</ToolTip>
+    <ToolTip>White balance, gain of red, and its part of the column correction</ToolTip>
     <Visibility>Guru</Visibility>
     <pIsAvailable>FpgaRegistersAvailable</pIsAvailable>
     <Address>0x70</Address>
@@ -764,10 +767,17 @@
       <LSB>31</LSB>
       <MSB>20</MSB>
     </StructEntry>
+    <StructEntry Name="CamFrameWriter_ISP_GAIN_R_COLUMNS">
+      <ToolTip>What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction</ToolTip>
+      <DisplayName>ISP_GAIN_R.COLUMNS</DisplayName>
+      <Visibility>Guru</Visibility>
+      <LSB>15</LSB>
+      <MSB>4</MSB>
+    </StructEntry>
   </StructReg>
 
   <StructReg Comment="ISP_GAIN_G">
-    <ToolTip>White balance, gain of green</ToolTip>
+    <ToolTip>White balance, gain of green, and its part of the column correction</ToolTip>
     <Visibility>Guru</Visibility>
     <pIsAvailable>FpgaRegistersAvailable</pIsAvailable>
     <Address>0x74</Address>
@@ -784,10 +794,17 @@
       <LSB>31</LSB>
       <MSB>20</MSB>
     </StructEntry>
+    <StructEntry Name="CamFrameWriter_ISP_GAIN_G_COLUMNS">
+      <ToolTip>What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction</ToolTip>
+      <DisplayName>ISP_GAIN_G.COLUMNS</DisplayName>
+      <Visibility>Guru</Visibility>
+      <LSB>15</LSB>
+      <MSB>4</MSB>
+    </StructEntry>
   </StructReg>
 
   <StructReg Comment="ISP_GAIN_B">
-    <ToolTip>White balance, gain of blue</ToolTip>
+    <ToolTip>White balance, gain of blue, and its part of the column correction</ToolTip>
     <Visibility>Guru</Visibility>
     <pIsAvailable>FpgaRegistersAvailable</pIsAvailable>
     <Address>0x78</Address>
@@ -803,6 +820,13 @@
       <Visibility>Guru</Visibility>
       <LSB>31</LSB>
       <MSB>20</MSB>
+    </StructEntry>
+    <StructEntry Name="CamFrameWriter_ISP_GAIN_B_COLUMNS">
+      <ToolTip>What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction</ToolTip>
+      <DisplayName>ISP_GAIN_B.COLUMNS</DisplayName>
+      <Visibility>Guru</Visibility>
+      <LSB>15</LSB>
+      <MSB>4</MSB>
     </StructEntry>
   </StructReg>
 

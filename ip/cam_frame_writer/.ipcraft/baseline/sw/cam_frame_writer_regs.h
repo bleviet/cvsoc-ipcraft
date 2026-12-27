@@ -10,7 +10,7 @@
 #define CAM_FRAME_WRITER_REGS_H
 
 /* Bytes from the first register to the end of the last one */
-#define CAM_FRAME_WRITER_SPAN 0xFCu
+#define CAM_FRAME_WRITER_SPAN 0x100u
 
 /* ID (read-only): Identifies the core */
 #define CAM_FRAME_WRITER_ID_OFFSET 0x00u
@@ -222,23 +222,32 @@
 #define CAM_FRAME_WRITER_ISP_BLACK_LEVEL_WIDTH 12u
 #define CAM_FRAME_WRITER_ISP_BLACK_LEVEL_MASK  (0xFFFu << 0)
 
-/* ISP_GAIN_R (read-write): White balance, gain of red */
+/* ISP_GAIN_R (read-write): White balance, gain of red, and its part of the column correction */
 #define CAM_FRAME_WRITER_ISP_GAIN_R_OFFSET 0x70u
 #define CAM_FRAME_WRITER_ISP_GAIN_R_GAIN_SHIFT 0u
 #define CAM_FRAME_WRITER_ISP_GAIN_R_GAIN_WIDTH 12u
 #define CAM_FRAME_WRITER_ISP_GAIN_R_GAIN_MASK  (0xFFFu << 0)
+#define CAM_FRAME_WRITER_ISP_GAIN_R_COLUMNS_SHIFT 16u
+#define CAM_FRAME_WRITER_ISP_GAIN_R_COLUMNS_WIDTH 12u
+#define CAM_FRAME_WRITER_ISP_GAIN_R_COLUMNS_MASK  (0xFFFu << 16)
 
-/* ISP_GAIN_G (read-write): White balance, gain of green */
+/* ISP_GAIN_G (read-write): White balance, gain of green, and its part of the column correction */
 #define CAM_FRAME_WRITER_ISP_GAIN_G_OFFSET 0x74u
 #define CAM_FRAME_WRITER_ISP_GAIN_G_GAIN_SHIFT 0u
 #define CAM_FRAME_WRITER_ISP_GAIN_G_GAIN_WIDTH 12u
 #define CAM_FRAME_WRITER_ISP_GAIN_G_GAIN_MASK  (0xFFFu << 0)
+#define CAM_FRAME_WRITER_ISP_GAIN_G_COLUMNS_SHIFT 16u
+#define CAM_FRAME_WRITER_ISP_GAIN_G_COLUMNS_WIDTH 12u
+#define CAM_FRAME_WRITER_ISP_GAIN_G_COLUMNS_MASK  (0xFFFu << 16)
 
-/* ISP_GAIN_B (read-write): White balance, gain of blue */
+/* ISP_GAIN_B (read-write): White balance, gain of blue, and its part of the column correction */
 #define CAM_FRAME_WRITER_ISP_GAIN_B_OFFSET 0x78u
 #define CAM_FRAME_WRITER_ISP_GAIN_B_GAIN_SHIFT 0u
 #define CAM_FRAME_WRITER_ISP_GAIN_B_GAIN_WIDTH 12u
 #define CAM_FRAME_WRITER_ISP_GAIN_B_GAIN_MASK  (0xFFFu << 0)
+#define CAM_FRAME_WRITER_ISP_GAIN_B_COLUMNS_SHIFT 16u
+#define CAM_FRAME_WRITER_ISP_GAIN_B_COLUMNS_WIDTH 12u
+#define CAM_FRAME_WRITER_ISP_GAIN_B_COLUMNS_MASK  (0xFFFu << 16)
 
 /* ISP_CCM0 (read-write): Colour matrix, row 0, column 0 */
 #define CAM_FRAME_WRITER_ISP_CCM0_OFFSET 0x7Cu
@@ -294,7 +303,7 @@
 #define CAM_FRAME_WRITER_ISP_CCM8_VALUE_WIDTH 32u
 #define CAM_FRAME_WRITER_ISP_CCM8_VALUE_MASK  (0xFFFFFFFFu << 0)
 
-/* ISP_COMMIT (write-only): Any write takes over black level, gains and matrix with the next sensor frame */
+/* ISP_COMMIT (write-only): Any write takes over black level, gains, column correction and matrix with the next sensor frame */
 #define CAM_FRAME_WRITER_ISP_COMMIT_OFFSET 0xA0u
 #define CAM_FRAME_WRITER_ISP_COMMIT_VALUE_SHIFT 0u
 #define CAM_FRAME_WRITER_ISP_COMMIT_VALUE_WIDTH 32u
@@ -467,5 +476,17 @@
 #define CAM_FRAME_WRITER_SAMPLE_TAPS1_TAPS_SHIFT 0u
 #define CAM_FRAME_WRITER_SAMPLE_TAPS1_TAPS_WIDTH 24u
 #define CAM_FRAME_WRITER_SAMPLE_TAPS1_TAPS_MASK  (0xFFFFFFu << 0)
+
+/* ISP_COLUMN (write-only): Sets one entry of the column correction, which is subtracted before the white balance */
+#define CAM_FRAME_WRITER_ISP_COLUMN_OFFSET 0xFCu
+#define CAM_FRAME_WRITER_ISP_COLUMN_VALUE_SHIFT 0u
+#define CAM_FRAME_WRITER_ISP_COLUMN_VALUE_WIDTH 10u
+#define CAM_FRAME_WRITER_ISP_COLUMN_VALUE_MASK  (0x3FFu << 0)
+#define CAM_FRAME_WRITER_ISP_COLUMN_COLUMN_SHIFT 16u
+#define CAM_FRAME_WRITER_ISP_COLUMN_COLUMN_WIDTH 12u
+#define CAM_FRAME_WRITER_ISP_COLUMN_COLUMN_MASK  (0xFFFu << 16)
+#define CAM_FRAME_WRITER_ISP_COLUMN_ODD_ROW_SHIFT 28u
+#define CAM_FRAME_WRITER_ISP_COLUMN_ODD_ROW_WIDTH 1u
+#define CAM_FRAME_WRITER_ISP_COLUMN_ODD_ROW_MASK  (0x1u << 28)
 
 #endif /* CAM_FRAME_WRITER_REGS_H */

@@ -343,33 +343,48 @@
         - name: ISP_GAIN_R
           offset: 0x70
           access: read-write
-          description: 'White balance, gain of red'
+          description: 'White balance, gain of red, and its part of the column correction'
           fields:
             - name: GAIN
               bits: "[11:0]"
               access: read-write
               resetValue: 256
               description: 'In 1/256, so 0x100 is 1.0'
+            - name: COLUMNS
+              bits: "[27:16]"
+              access: read-write
+              resetValue: 0
+              description: 'What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction'
         - name: ISP_GAIN_G
           offset: 0x74
           access: read-write
-          description: 'White balance, gain of green'
+          description: 'White balance, gain of green, and its part of the column correction'
           fields:
             - name: GAIN
               bits: "[11:0]"
               access: read-write
               resetValue: 256
               description: 'In 1/256, so 0x100 is 1.0'
+            - name: COLUMNS
+              bits: "[27:16]"
+              access: read-write
+              resetValue: 0
+              description: 'What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction'
         - name: ISP_GAIN_B
           offset: 0x78
           access: read-write
-          description: 'White balance, gain of blue'
+          description: 'White balance, gain of blue, and its part of the column correction'
           fields:
             - name: GAIN
               bits: "[11:0]"
               access: read-write
               resetValue: 256
               description: 'In 1/256, so 0x100 is 1.0'
+            - name: COLUMNS
+              bits: "[27:16]"
+              access: read-write
+              resetValue: 0
+              description: 'What the values of ISP_COLUMN are multiplied by, in 1/256. 0: no correction'
         - name: ISP_CCM0
           offset: 0x7C
           access: read-write
@@ -463,7 +478,7 @@
         - name: ISP_COMMIT
           offset: 0xA0
           access: write-only
-          description: 'Any write takes over black level, gains and matrix with the next sensor frame'
+          description: 'Any write takes over black level, gains, column correction and matrix with the next sensor frame'
           fields:
             - name: VALUE
               bits: "[31:0]"
@@ -699,3 +714,20 @@
               access: read-write
               resetValue: 0x555555
               description: 'D8 to D11, LINE_VALID, FRAME_VALID'
+        - name: ISP_COLUMN
+          offset: 0xFC
+          access: write-only
+          description: 'Sets one entry of the column correction, which is subtracted before the white balance'
+          fields:
+            - name: VALUE
+              bits: "[9:0]"
+              access: write-only
+              description: 'Signed, in 1/4 of a 12-bit step'
+            - name: COLUMN
+              bits: "[27:16]"
+              access: write-only
+              description: Column of the sensor image
+            - name: ODD_ROW
+              bits: "[28:28]"
+              access: write-only
+              description: 'For the rows 1, 3, 5 ... of the image, otherwise for 0, 2, 4 ...'

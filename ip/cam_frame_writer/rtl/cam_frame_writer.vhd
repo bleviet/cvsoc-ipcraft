@@ -96,10 +96,11 @@ use work.cam_pkg.all;
 --   0x6C    ISP_BLACK       R/W     black level subtracted, 12 bit
 --   0x70    ISP_GAIN_R      R/W     white balance gain, 1/256 (0x100 = 1.0),
 --   0x74    ISP_GAIN_G      R/W       up to 0xFFF
---   0x78    ISP_GAIN_B      R/W
+--   0x78    ISP_GAIN_B      R/W     [27:16] factor for the column correction
+--                                   of this color, 1/256 (0: none)
 --   0x7C    ISP_CCM0..8     R/W     colour matrix, row-major (0x7C..0x9C):
 --                                   13-bit signed, 1/1024 (0x400 = 1.0)
---   0xA0    ISP_COMMIT      W/O     any write: take black, gains and matrix
+--   0xA0    ISP_COMMIT      W/O     any write: take black, both factors and matrix
 --                                   together from the next sensor frame on
 --   0xA4    ISP_GAMMA       W/O     output table: [27:16] 12-bit input,
 --                                   [7:0] 8-bit output
@@ -132,6 +133,9 @@ use work.cam_pkg.all;
 --                                   TAPS1 DOUT[8..11], LINE_VALID, FRAME_VALID.
 --                                   0 the newest sample; each step is 5.2 ns
 --                                   (half a sample_clk period) earlier; 0..11
+--   0xFC    ISP_COLUMN      W/O     column correction: [9:0] signed, 1/4 of a
+--                                   12-bit step, subtracted in column [27:16]
+--                                   of the even (bit 28: odd) rows
 --
 -- Counters at 0x48, 0x5C and 0x64 run from reset; camd uses deltas.
 -- Configuration registers are sampled at the start of each frame. The STAT
@@ -283,6 +287,7 @@ architecture rtl of cam_frame_writer is
   signal reg_black     : unsigned(11 downto 0) := (others => '0');
   type gain_array_t is array (0 to 2) of unsigned(11 downto 0);   -- R, G, B
   signal reg_gain      : gain_array_t := (others => to_unsigned(256, 12));
+  signal reg_col_scale : gain_array_t := (others => (others => '0'));
   signal reg_matrix    : std_logic_vector(116 downto 0) := (others => '0');
   signal reg_commit    : std_logic := '0';
   signal reg_div       : std_logic_vector(1 downto 0) := "00";
@@ -291,6 +296,9 @@ architecture rtl of cam_frame_writer is
   signal gam_we        : std_logic := '0';
   signal gam_addr      : unsigned(11 downto 0) := (others => '0');
   signal gam_data      : std_logic_vector(7 downto 0) := (others => '0');
+  signal col_we        : std_logic := '0';
+  signal col_addr      : unsigned(12 downto 0) := (others => '0');   -- odd row, column
+  signal col_data      : std_logic_vector(9 downto 0) := (others => '0');
 
   -- Phase stepping of the sampling clock
   signal ph_left       : unsigned(15 downto 0) := (others => '0');
@@ -443,12 +451,18 @@ begin
       gain_r    => reg_gain(0),
       gain_g    => reg_gain(1),
       gain_b    => reg_gain(2),
+      col_scale_r => reg_col_scale(0),
+      col_scale_g => reg_col_scale(1),
+      col_scale_b => reg_col_scale(2),
       matrix    => reg_matrix,
       commit    => reg_commit,
-      gam_clk   => clk,
+      tab_clk   => clk,
       gam_we    => gam_we,
       gam_addr  => gam_addr,
       gam_data  => gam_data,
+      col_we    => col_we,
+      col_addr  => col_addr,
+      col_data  => col_data,
       raw_start => raw_start, raw_width => raw_width, raw_lines => raw_lines,
       raw_valid => raw_valid, raw_data => raw_data, raw_done => raw_done,
       clean_valid => clean_valid, clean_data => clean_data, clean_sof => clean_sof,
@@ -561,7 +575,7 @@ begin
            reg_interval, reg_buf_base, reg_stride, reg_buf_count, frame_cycles,
            reg_sensor, reg_i2c, scl_s2, sda_s2, strobe_s2, cap_frames, cap_lines,
            cap_last_px, cap_line_period, cap_or, cap_and, cap_flags, cap_overflows,
-           frame_period, bad_frames, reg_fmt, reg_bin, reg_black, reg_gain,
+           frame_period, bad_frames, reg_fmt, reg_bin, reg_black, reg_gain, reg_col_scale,
            reg_matrix, reg_div, reg_taps, reg_period, ph_left, ph_pos, locked_s2, cap_stats)
     variable a : natural range 0 to 63;
     variable k : natural range 0 to 8;
@@ -612,7 +626,9 @@ begin
         avs_readdata(1 downto 0) <= reg_fmt;
         avs_readdata(5 downto 4) <= reg_bin;
       when 27 => avs_readdata(11 downto 0) <= std_logic_vector(reg_black);
-      when 28 to 30 => avs_readdata(11 downto 0) <= std_logic_vector(reg_gain(a - 28));
+      when 28 to 30 =>
+        avs_readdata(11 downto 0)  <= std_logic_vector(reg_gain(a - 28));
+        avs_readdata(27 downto 16) <= std_logic_vector(reg_col_scale(a - 28));
       when 31 to 39 =>
         k := a - 31;
         avs_readdata(12 downto 0)  <= reg_matrix(13 * k + 12 downto 13 * k);
@@ -663,17 +679,20 @@ begin
       reg_bin       <= "00";
       reg_black     <= (others => '0');
       reg_gain      <= (others => to_unsigned(256, 12));
+      reg_col_scale <= (others => (others => '0'));
       reg_matrix    <= (others => '0');
       reg_commit    <= '0';
       reg_div       <= "00";
       reg_taps      <= TAPS_RESET;
       reg_period    <= "0010";
       gam_we        <= '0';
+      col_we        <= '0';
       ph_left       <= (others => '0');
       ph_pos        <= (others => '0');
       ph_en         <= '0';
     elsif rising_edge(clk) then
       gam_we    <= '0';
+      col_we    <= '0';
       locked_s1 <= pll_locked;
       locked_s2 <= locked_s1;
 
@@ -730,6 +749,8 @@ begin
           when 28 to 30 =>
             reg_gain(to_integer(unsigned(avs_address)) - 28) <=
               unsigned(avs_writedata(11 downto 0));
+            reg_col_scale(to_integer(unsigned(avs_address)) - 28) <=
+              unsigned(avs_writedata(27 downto 16));
           when 31 to 39 =>
             for k in 0 to 8 loop
               if k = to_integer(unsigned(avs_address)) - 31 then
@@ -750,6 +771,10 @@ begin
                      reg_period <= avs_writedata(7 downto 4);
           when 61 => reg_taps(31 downto 0)  <= avs_writedata;
           when 62 => reg_taps(55 downto 32) <= avs_writedata(23 downto 0);
+          when 63 =>
+            col_we   <= '1';
+            col_addr <= unsigned(avs_writedata(28 downto 16));
+            col_data <= avs_writedata(9 downto 0);
           when others => null;
         end case;
       end if;

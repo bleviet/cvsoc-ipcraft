@@ -17,7 +17,7 @@ package require qsys
 # -----------------------------------------------------------------------------
 set_module_property DESCRIPTION "Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern."
 set_module_property NAME cam_frame_writer
-set_module_property VERSION 1.1.0
+set_module_property VERSION 1.2.0
 set_module_property INTERNAL false
 set_module_property OPAQUE_ADDRESS_MAP true
 set_module_property AUTHOR "cvsoc"
@@ -270,6 +270,7 @@ add_fileset_file isp_ram.vhd VHDL PATH ../rtl/isp_ram.vhd
 add_fileset_file cam_ddr_in.vhd VHDL PATH ../rtl/cam_ddr_in.vhd
 add_fileset_file d5m_sampler.vhd VHDL PATH ../rtl/d5m_sampler.vhd
 add_fileset_file d5m_capture.vhd VHDL PATH ../rtl/d5m_capture.vhd
+add_fileset_file isp_columns.vhd VHDL PATH ../rtl/isp_columns.vhd
 add_fileset_file isp_window.vhd VHDL PATH ../rtl/isp_window.vhd
 add_fileset_file isp_demosaic.vhd VHDL PATH ../rtl/isp_demosaic.vhd
 add_fileset_file isp_ccm.vhd VHDL PATH ../rtl/isp_ccm.vhd
@@ -289,6 +290,7 @@ add_fileset_file isp_ram.vhd VHDL PATH ../rtl/isp_ram.vhd
 add_fileset_file cam_ddr_in.vhd VHDL PATH ../rtl/cam_ddr_in.vhd
 add_fileset_file d5m_sampler.vhd VHDL PATH ../rtl/d5m_sampler.vhd
 add_fileset_file d5m_capture.vhd VHDL PATH ../rtl/d5m_capture.vhd
+add_fileset_file isp_columns.vhd VHDL PATH ../rtl/isp_columns.vhd
 add_fileset_file isp_window.vhd VHDL PATH ../rtl/isp_window.vhd
 add_fileset_file isp_demosaic.vhd VHDL PATH ../rtl/isp_demosaic.vhd
 add_fileset_file isp_ccm.vhd VHDL PATH ../rtl/isp_ccm.vhd

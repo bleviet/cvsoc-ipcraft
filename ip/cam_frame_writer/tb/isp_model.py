@@ -5,9 +5,9 @@ The RTL tests compare frames and statistics from the simulated hardware with
 these functions, byte for byte. Each function is one stage, in the order of
 the pipeline:
 
-    raw 12 bit -> black_wb -> demosaic -> ccm -> binning -> gamma -> RGB8/Mono8
-                     |
-                     +-> stats (auto exposure / auto white balance sums)
+    raw 12 bit -> columns, black_wb -> demosaic -> ccm -> binning -> gamma -> RGB8/Mono8
+                              |
+                              +-> stats (auto exposure / auto white balance sums)
 
 Images are arrays indexed [y, x]; the Bayer pattern is G R / B G.
 """
@@ -28,18 +28,34 @@ def linear_table():
     return (np.arange(4096) >> 4).astype(np.uint8)
 
 
-def black_wb(raw, black=0, gains=(256, 256, 256)):
-    """Black level, then white balance. gains = (R, G, B) in 1/256.
+def per_color(shape, rgb):
+    """An image with the value of each pixel's own color."""
+    out = np.empty(shape, dtype=np.int64)
+    out[0::2, 0::2] = rgb[1]
+    out[0::2, 1::2] = rgb[0]
+    out[1::2, 0::2] = rgb[2]
+    out[1::2, 1::2] = rgb[1]
+    return out
+
+
+def column_offsets(shape, table, scales):
+    """What the column correction subtracts. table[row mod 2][column] is signed, in
+    1/4 of a 12-bit step (-512..511); scales = (R, G, B) in 1/256."""
+    h, w = shape
+    rows = np.asarray(table, dtype=np.int64)[np.arange(h) % 2, :w]
+    return (rows * per_color(shape, scales) + 512) >> 10
+
+
+def black_wb(raw, black=0, gains=(256, 256, 256), columns=None, scales=(0, 0, 0)):
+    """Column correction and black level, then white balance. gains = (R, G, B) in
+    1/256. Saturated pixels get no column correction, so white stays white.
     Returns (values 0..4095, saturated flags)."""
     raw = np.asarray(raw, dtype=np.int64)
-    gain = np.empty(raw.shape, dtype=np.int64)
-    gain[0::2, 0::2] = gains[1]
-    gain[0::2, 1::2] = gains[0]
-    gain[1::2, 0::2] = gains[2]
-    gain[1::2, 1::2] = gains[1]
-    v = np.maximum(raw - black, 0)
-    out = np.minimum((v * gain + 128) >> 8, 4095)
-    return out, (raw >> 4) == 0xFF
+    sat = (raw >> 4) == 0xFF
+    offset = 0 if columns is None else np.where(sat, 0, column_offsets(raw.shape, columns, scales))
+    v = np.clip(raw - black - offset, 0, 4095)
+    out = np.minimum((v * per_color(raw.shape, gains) + 128) >> 8, 4095)
+    return out, sat
 
 
 def demosaic(bayer):
@@ -108,21 +124,22 @@ def luma(rgb8):
     return (77 * r + 150 * g + 29 * b + 128) >> 8
 
 
-def process(raw, fmt="rgb", black=0, gains=(256, 256, 256), m=UNIT_MATRIX, log2=0, table=None):
+def process(raw, fmt="rgb", black=0, gains=(256, 256, 256), m=UNIT_MATRIX, log2=0, table=None,
+            columns=None, scales=(0, 0, 0)):
     """The whole pipeline: 12-bit raw frame -> the bytes cam_frame_writer
     stores (RGB8: R, G, B per pixel; Mono8: luma)."""
     table = linear_table() if table is None else table
-    v, _ = black_wb(raw, black, gains)
+    v, _ = black_wb(raw, black, gains, columns, scales)
     rgb8 = gamma(binning(ccm(demosaic(v), m), log2), table)
     if fmt == "mono":
         return luma(rgb8).astype(np.uint8).tobytes()
     return np.stack(rgb8, axis=-1).astype(np.uint8).tobytes()
 
 
-def stats(raw, black=0, gains=(256, 256, 256)):
+def stats(raw, black=0, gains=(256, 256, 256), columns=None, scales=(0, 0, 0)):
     """The sums of isp_stats: dict with the unsaturated cells ('n', 'g', 'r',
     'b') and the near-neutral ones ('grey_n', 'grey_g', 'grey_r', 'grey_b')."""
-    v, sat = black_wb(raw, black, gains)
+    v, sat = black_wb(raw, black, gains, columns, scales)
     g = (v[0::2, 0::2] + v[1::2, 1::2]) >> 1
     r = v[0::2, 1::2]
     b = v[1::2, 0::2]

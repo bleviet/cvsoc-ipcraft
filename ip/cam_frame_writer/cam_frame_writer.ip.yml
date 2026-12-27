@@ -3,7 +3,7 @@ vlnv:
   vendor: cvsoc
   library: camera
   name: cam_frame_writer
-  version: 1.1.0
+  version: 1.2.0
   versionScheme: major.minor.patch
 scaffold_pack: cvsoc-rtl
 description: Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern.
@@ -140,6 +140,7 @@ fileSets:
       - { path: rtl/cam_ddr_in.vhd, type: vhdl, managed: false }
       - { path: rtl/d5m_sampler.vhd, type: vhdl, managed: false }
       - { path: rtl/d5m_capture.vhd, type: vhdl, managed: false }
+      - { path: rtl/isp_columns.vhd, type: vhdl, managed: false }
       - { path: rtl/isp_window.vhd, type: vhdl, managed: false }
       - { path: rtl/isp_demosaic.vhd, type: vhdl, managed: false }
       - { path: rtl/isp_ccm.vhd, type: vhdl, managed: false }
