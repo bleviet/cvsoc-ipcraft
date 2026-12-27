@@ -198,6 +198,25 @@ class UpdateTest(unittest.TestCase):
                          ["design.rbf", "manifest.json", "manifest.sig", "program"])
         self.assertFalse(pathlib.Path(self.dir.name, "outside").exists())
 
+    def test_files_with_holes_do_not_fill_the_memory(self):
+        """Not signed, 2 KB as a package, and 1 GB as soon as somebody reads the file."""
+        old = tarfile.TarInfo("program")
+        old.type, old.size = tarfile.GNUTYPE_SPARSE, 512
+        header = bytearray(old.tobuf(tarfile.GNU_FORMAT))
+        header[386:410] = b"%011o\0%011o\0" % (0, 512)        # one piece of data at 0
+        header[483:495] = b"%011o\0" % (1 << 30)              # the real size
+        header[148:156] = b"%06o\0 " % (sum(header[:148]) + 8 * 32 + sum(header[156:512]))
+        new = tarfile.TarInfo("program")
+        new.size = 512
+        new.pax_headers = {"GNU.sparse.map": "0,512", "GNU.sparse.size": str(1 << 30)}
+        for name, start in (("old", bytes(header)), ("new", new.tobuf(tarfile.PAX_FORMAT))):
+            with self.subTest(name):
+                package = start + bytes(512 + 1024)
+                with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+                    self.assertEqual(tar.next().size, 1 << 30)     # the attack is a real one
+                with self.assertRaisesRegex(BundleError, "plain file"):
+                    read_package(package, self.public, self.product)
+
     def test_the_same_file_twice(self):
         _, files = read_package(self.package(), self.public, self.product)
         self.assertRejected(self.tar(files, files), "archive")

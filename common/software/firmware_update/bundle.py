@@ -72,10 +72,14 @@ def read_package(package: bytes, key: PublicKey, product) -> tuple:
     the content includes the manifest and its signature."""
     if len(package) > MAX_PACKAGE:
         raise BundleError("archive", "the package is too large")
-    content = {}
+    content, size = {}, 0
     try:
         with tarfile.open(fileobj=io.BytesIO(package), mode="r:") as tar:
             for member in tar:
+                # Nothing is checked yet: a file with holes is small here and huge in memory.
+                size += member.size
+                if member.issparse() or member.type == tarfile.GNUTYPE_SPARSE or size > MAX_PACKAGE:
+                    raise BundleError("archive", f"{member.name}: not a plain file, or too large")
                 # Only plain files in the top folder are looked at, and nothing is unpacked.
                 if member.isreg() and FILE_NAME.fullmatch(member.name):
                     if member.name in content:
