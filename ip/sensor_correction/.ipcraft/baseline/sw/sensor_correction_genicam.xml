@@ -19,6 +19,7 @@
     <pFeature>SensorCorrection_CTRL_BANK</pFeature>
     <pFeature>SensorCorrection_DEFECT_LIMIT_OFFSET</pFeature>
     <pFeature>SensorCorrection_DEFECT_LIMIT_FACTOR</pFeature>
+    <pFeature>SensorCorrection_DEFECT_LIMIT_KEEP_DETAIL</pFeature>
     <pFeature>SensorCorrection_GRID_STEP_X</pFeature>
     <pFeature>SensorCorrection_GRID_STEP_Y</pFeature>
     <pFeature>SensorCorrection_WHITE_RED_MIN</pFeature>
@@ -100,6 +101,13 @@
       <Visibility>Guru</Visibility>
       <LSB>15</LSB>
       <MSB>12</MSB>
+    </StructEntry>
+    <StructEntry Name="SensorCorrection_DEFECT_LIMIT_KEEP_DETAIL">
+      <ToolTip>1: not a defect if the 4 direct neighbors stand out in the same direction by more than 1/4 (green: 1/8) as much</ToolTip>
+      <DisplayName>DEFECT_LIMIT.KEEP_DETAIL</DisplayName>
+      <Visibility>Guru</Visibility>
+      <LSB>7</LSB>
+      <MSB>7</MSB>
     </StructEntry>
   </StructReg>
 

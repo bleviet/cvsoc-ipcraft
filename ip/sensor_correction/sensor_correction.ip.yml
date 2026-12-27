@@ -3,7 +3,7 @@ vlnv:
   vendor: cvsoc
   library: camera
   name: sensor_correction
-  version: 1.0.0
+  version: 1.1.0
   versionScheme: major.minor.patch
 scaffold_pack: cvsoc
 description: Corrects defect pixels and the vignetting of the lens in the raw image of a camera, and measures zones for the white balance.

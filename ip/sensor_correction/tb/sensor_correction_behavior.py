@@ -55,11 +55,11 @@ async def load_mesh(regs, nodes, bank):
                 await regs.write("MESH", GAIN=int(gain), NODE_X=x, NODE_Y=y, COLOR=color, BANK=bank, WRITE=1)
 
 
-async def configure(regs, width, lines, white=(200, 60, 900, 70, 800), limit=(200, 3), **ctrl):
+async def configure(regs, width, lines, white=(200, 60, 900, 70, 800), limit=(200, 3), keep_detail=0, **ctrl):
     level, red_min, red_max, blue_min, blue_max = white
     step_x, step_y = model.grid_steps(width, lines)
     await regs.write("GRID", STEP_X=step_x, STEP_Y=step_y)
-    await regs.write("DEFECT_LIMIT", OFFSET=limit[0], FACTOR=limit[1])
+    await regs.write("DEFECT_LIMIT", OFFSET=limit[0], FACTOR=limit[1], KEEP_DETAIL=keep_detail)
     await regs.write("WHITE_RED", MIN=red_min, MAX=red_max)
     await regs.write("WHITE_BLUE", MIN=blue_min, MAX=blue_max)
     await regs.write("WHITE_LEVEL", MIN=level)
@@ -115,6 +115,39 @@ async def test_defect_pixels(dut):
         if n == 1:
             assert mask[10, 20] and mask[10, 22], "a pair of defects was not found"
             assert 5 < mask.sum() < 40
+
+
+@cocotb.test()
+async def test_defects_keep_detail(dut):
+    """Dots and lines that came through a lens stay, defects next to them do not."""
+    source, sink, regs = await setup(dut)
+    width, lines = 64, 32
+    y, x = np.mgrid[0:lines, 0:width]
+    light = np.zeros((lines, width))
+    for cy, cx in ((8, 10), (9, 25), (20, 12), (23, 31)):                     # on all four colors
+        light += np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * 0.7 ** 2))
+    light += np.exp(-(x - 45) ** 2 / (2 * 0.7 ** 2)) * ((y > 5) & (y < 25))   # a line with ends
+    spots = ((15, 20), (14, 33), (15, 50), (28, 7))
+    for n, (sign, base) in enumerate(((1, 400), (-1, 2800)), 1):
+        image = base + sign * (2000 * light).astype(np.int64)
+        for at in spots:
+            image[at] = 4000 if sign > 0 else 5
+        image += np.random.default_rng(n).integers(0, 8, image.shape)
+        sat = np.zeros_like(image)
+        want, mask = model.defects(image, 64, 3, keep_detail=True)
+        _, plain = model.defects(image, 64, 3)
+        assert set(zip(*np.nonzero(mask))) == set(spots) and plain.sum() >= mask.sum() + 4
+        await configure(regs, width, lines, limit=(64, 3), keep_detail=1, DEFECTS=1)
+        await source.send(dict(sat=sat, data=image))
+        compare((await sink.wait(n))["data"], want, f"direction {sign}")
+        await ClockCycles(dut.clk, 8)
+        assert (await regs.read("DEFECTS"))["PIXELS"] == len(spots)
+    for seed in (1, 2):                                                       # and anything else
+        image, sat = scene(width, lines, seed)
+        want, _ = model.defects(image, 20, 1, keep_detail=True)
+        await configure(regs, width, lines, limit=(20, 1), keep_detail=1, DEFECTS=1)
+        await source.send(dict(sat=sat, data=image))
+        compare((await sink.wait(2 + seed))["data"], want, f"scene {seed}")
 
 
 @cocotb.test()

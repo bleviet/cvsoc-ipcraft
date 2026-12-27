@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <system name="test">
-  <module name="sensor_correction_0" kind="sensor_correction" version="1.0.0" enabled="1" />
+  <module name="sensor_correction_0" kind="sensor_correction" version="1.1.0" enabled="1" />
   <interface name="sensor_correction_0_clk" internal="sensor_correction_0.clk" type="clock" dir="end" />
   <interface name="sensor_correction_0_rst" internal="sensor_correction_0.rst" type="reset" dir="end" />
   <interface name="sensor_correction_0_pix_clk" internal="sensor_correction_0.pix_clk" type="clock" dir="end" />

@@ -61,11 +61,13 @@ package sensor_correction_pkg is
   type t_reg_defect_limit is record
     offset : std_logic_vector(11 downto 0);  -- bits 11:0
     factor : std_logic_vector(3 downto 0);  -- bits 19:16
+    keep_detail : std_logic;  -- bit 24
   end record;
 
   constant C_REG_DEFECT_LIMIT_RESET : t_reg_defect_limit := (
     offset => "000100000000",
-    factor => "0100"
+    factor => "0100",
+    keep_detail => '0'
   );
 
   function to_slv(reg : t_reg_defect_limit) return std_logic_vector;
@@ -297,6 +299,7 @@ package body sensor_correction_pkg is
   begin
     slv(11 downto 0) := reg.offset;
     slv(19 downto 16) := reg.factor;
+    slv(24) := reg.keep_detail;
     return slv;
   end function;
 
@@ -305,6 +308,7 @@ package body sensor_correction_pkg is
   begin
     reg.offset := slv(11 downto 0);
     reg.factor := slv(19 downto 16);
+    reg.keep_detail := slv(24);
     return reg;
   end function;
 

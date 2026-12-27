@@ -56,14 +56,14 @@ architecture rtl of sensor_correction_core is
   constant QUIET : positive := 31;                   -- longer than all pipelines here
 
   type config_t is record
-    defects, vignetting, bank : std_logic;
+    defects, vignetting, bank, detail : std_logic;
     offset  : unsigned(11 downto 0);
     factor  : unsigned(3 downto 0);
     step_x, step_y : unsigned(15 downto 0);
     red_min, red_max, blue_min, blue_max, level : unsigned(11 downto 0);
   end record;
   constant CONFIG_OFF : config_t := (
-    defects | vignetting | bank => '0', offset => (others => '1'), factor => (others => '0'),
+    defects | vignetting | bank | detail => '0', offset => (others => '1'), factor => (others => '0'),
     step_x | step_y => (others => '0'), others => (others => '0'));
 
   type px_t is record
@@ -162,6 +162,7 @@ begin
           bank       => regs_in.ctrl.bank,
           offset     => unsigned(regs_in.defect_limit.offset),
           factor     => unsigned(regs_in.defect_limit.factor),
+          detail     => regs_in.defect_limit.keep_detail,
           step_x     => unsigned(regs_in.grid.step_x),
           step_y     => unsigned(regs_in.grid.step_y),
           red_min    => unsigned(regs_in.white_red.min),
@@ -187,7 +188,7 @@ begin
   defects_inst : entity work.defect_pixels
     port map (
       clk => pix_clk, enable => cfg.defects, offset => cfg.offset, factor => cfg.factor,
-      width => width, lines => lines,
+      keep_detail => cfg.detail, width => width, lines => lines,
       in_valid => in_valid, in_sof => in_sof, in_data => in_data,
       out_valid => d_valid, out_sof => d_sof, out_eol => d_eol,
       out_xodd => d_xodd, out_yodd => d_yodd, out_data => d_data,

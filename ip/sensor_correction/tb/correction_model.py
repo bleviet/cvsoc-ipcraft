@@ -36,7 +36,7 @@ def planes(shape):
     return out
 
 
-def defects(image, offset, factor):
+def defects(image, offset, factor, keep_detail=False):
     """(corrected image, mask of the defects)"""
     image = np.asarray(image, dtype=np.int64)
     h, w = image.shape
@@ -53,8 +53,17 @@ def defects(image, offset, factor):
     means = np.array([(a + b) >> 1 for a, b in pairs])
     # The first pair of the smallest difference
     mean = np.take_along_axis(means, np.argmin(diffs, axis=0)[None], axis=0)[0]
-    mask = (image > high + offset + (high * factor >> 4)) | \
-           (image < low - offset - (low * factor >> 4))
+    bright = image > high + offset + (high * factor >> 4)
+    dark = image < low - offset - (low * factor >> 4)
+    if keep_detail:
+        # 8 times how far the direct neighbors are above their own surroundings
+        inner = at(0, -1) + at(0, 1) + at(-1, 0) + at(1, 0)
+        outer = sum(at(a * dy, b * dx) for a in (-1, 1) for b in (-1, 1) for dy, dx in ((2, 1), (1, 2)))
+        rise = 2 * inner - outer
+        excess = np.where(planes(image.shape) == GREEN, 1, 2) * (image - mean)
+        bright &= rise <= excess
+        dark &= rise >= excess
+    mask = bright | dark
     return np.where(mask, mean, image), mask
 
 

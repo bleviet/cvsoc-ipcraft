@@ -258,7 +258,7 @@ begin
             rd_data_int <= to_slv(regs_in.defects);
           -- constant: resolved $version, not stored and not a hardware input
           when C_REG_VERSION_ADDR =>
-            rd_data_int <= "00000000000000010000000000000000";
+            rd_data_int <= "00000000000000010000000100000000";
           when C_REG_CTRL_ADDR =>
             v_rd_data := (others => '0');
             v_rd_data(0) := regs.ctrl.defects;

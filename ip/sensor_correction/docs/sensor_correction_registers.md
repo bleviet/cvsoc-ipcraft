@@ -49,6 +49,7 @@ A pixel is a defect if it lies further outside its 8 neighbors of the same color
 |------|-------|--------|-------|-------------|
 | `[11:0]` | `OFFSET` | `read-write` | `0x100` | In steps of the 12-bit value |
 | `[19:16]` | `FACTOR` | `read-write` | `0x4` | In 1/16 of the neighbor |
+| `[24:24]` | `KEEP_DETAIL` | `read-write` | `0x0` | 1: not a defect if the 4 direct neighbors stand out in the same direction by more than 1/4 (green: 1/8) as much |
 
 ## `GRID` — Offset `0x08`
 
@@ -139,6 +140,6 @@ Version of the core, filled in by IPCraft
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
 | `[23:16]` | `MAJOR` | `read-only (constant)` | `$version.major (0x01)` | — |
-| `[15:8]` | `MINOR` | `read-only (constant)` | `$version.minor (0x00)` | — |
+| `[15:8]` | `MINOR` | `read-only (constant)` | `$version.minor (0x01)` | — |
 | `[7:0]` | `PATCH` | `read-only (constant)` | `$version.patch (0x00)` | — |
 

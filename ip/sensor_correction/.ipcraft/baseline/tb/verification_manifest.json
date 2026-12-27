@@ -133,8 +133,8 @@
       "offset": 4,
       "width": 32,
       "resetValue": 262400,
-      "readableMask": 987135,
-      "writableMask": 987135,
+      "readableMask": 17764351,
+      "writableMask": 17764351,
       "fields": [
         {
           "name": "OFFSET",
@@ -160,6 +160,23 @@
           "mask": 983040,
           "access": "read-write",
           "resetValue": 4,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "KEEP_DETAIL",
+          "bitOffset": 24,
+          "bitWidth": 1,
+          "mask": 16777216,
+          "access": "read-write",
+          "resetValue": 0,
           "readable": true,
           "writable": true,
           "writeEffect": "replace",
@@ -661,7 +678,7 @@
       "name": "VERSION",
       "offset": 44,
       "width": 32,
-      "resetValue": 65536,
+      "resetValue": 65792,
       "readableMask": 16777215,
       "writableMask": 0,
       "fields": [
@@ -688,7 +705,7 @@
           "bitWidth": 8,
           "mask": 65280,
           "access": "read-only",
-          "resetValue": 0,
+          "resetValue": 1,
           "readable": true,
           "writable": false,
           "writeEffect": "none",
