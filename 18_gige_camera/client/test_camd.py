@@ -62,6 +62,7 @@ class CamdTest(unittest.TestCase):
             for reg, value in (("PIXEL_FORMAT", gev.BAYER_GR8),   # digital binning off
                                ("BINNING", 1), ("BINNING_SKIP_ROWS", 0),
                                ("COLOR_CORRECTION", 1), ("GAMMA_SRGB", 1),
+                               ("COLUMN_CORRECTION", 1),
                                ("OFFSET_X", 0), ("OFFSET_Y", 0), ("WIDTH", SENSOR_W),
                                ("HEIGHT", SENSOR_H),
                                ("TEST_PATTERN", 1), ("EXPOSURE_AUTO", 1),
@@ -108,7 +109,7 @@ class CamdTest(unittest.TestCase):
         for feature in ("Root", "SensorWidth", "SensorHeight", "Width", "Height",
                         "OffsetX", "OffsetY", "PixelFormat", "BinningHorizontal",
                         "BinningVertical", "BinningSkipRows", "DigitalBinning",
-                        "ColorCorrectionEnable", "GammaSRGB", "NoiseReduction",
+                        "ColorCorrectionEnable", "GammaSRGB", "ColumnCorrection", "NoiseReduction",
                         "PayloadSize", "AcquisitionMode", "AcquisitionStart",
                         "AcquisitionStop", "AcquisitionFrameRate", "TestPattern",
                         "CaptureOverflows", "CaptureBadFrames", *gev.FEATURES,
@@ -282,7 +283,7 @@ class CamdTest(unittest.TestCase):
         self.cam.write_reg(reg["PIXEL_FORMAT"], gev.BAYER_GR8)
         self.assertEqual(self.cam.read_reg(reg["DIGITAL_BINNING"]), 1)
         self.assertEqual(size(), [SENSOR_W // 2, SENSOR_H // 2] * 2)
-        for name in ("COLOR_CORRECTION", "GAMMA_SRGB"):
+        for name in ("COLOR_CORRECTION", "GAMMA_SRGB", "COLUMN_CORRECTION"):
             self.assertEqual(self.cam.read_reg(reg[name]), 1)
             self.cam.write_reg(reg[name], 0)
             self.assertEqual(self.cam.read_reg(reg[name]), 0)

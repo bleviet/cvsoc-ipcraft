@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "columns.h"
 #include "mt9p001.h"
 
 static int failures;
@@ -273,6 +274,12 @@ int main(void)
         CHECK(fabs(got / g - 1.0) < 0.07);
         last = got;
     }
+
+    /* The gain at which the column correction is measured (columns.h) */
+    m.gain = COLUMNS_GAIN;
+    mt9p001_compute(&m, &r);
+    CHECK(mt9p001_analog_gain(r.gain_green) == COLUMNS_ANALOG_MAX);
+    CHECK(mt9p001_digital_gain(r.gain_green) == COLUMNS_DIGITAL);
 
     /* A longer shortest row: the blanking register makes it, the rate follows. */
     m = full_res(100.0, 96e6);

@@ -103,6 +103,7 @@
     <pFeature>PixelFormat</pFeature>
     <pFeature>ColorCorrectionEnable</pFeature>
     <pFeature>GammaSRGB</pFeature>
+    <pFeature>ColumnCorrection</pFeature>
     <pFeature>NoiseReduction</pFeature>
     <pFeature>TestPattern</pFeature>
   </Category>
@@ -318,6 +319,20 @@
 
   <IntReg Name="GammaSRGBReg">
     <Address>0x10060</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Boolean Name="ColumnCorrection" NameSpace="Custom">
+    <ToolTip>RGB8 and Mono8: subtract the vertical lines that the sensor adds at a high gain. The camera measures them in dark images of its own when an image needs it, which takes a fraction of a second.</ToolTip>
+    <pValue>ColumnCorrectionReg</pValue>
+  </Boolean>
+
+  <IntReg Name="ColumnCorrectionReg">
+    <Address>0x100D0</Address>
     <Length>4</Length>
     <AccessMode>RW</AccessMode>
     <pPort>Device</pPort>

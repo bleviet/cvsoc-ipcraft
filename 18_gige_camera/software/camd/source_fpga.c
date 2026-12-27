@@ -48,6 +48,7 @@
 #include "ae.h"
 #include "cam_buffers.h"
 #include "cam_frame_writer_regs.h"
+#include "columns.h"
 #include "hdmi_preview_regs.h"
 #include "mt9p001.h"
 #include "source.h"
@@ -108,6 +109,7 @@ enum {
     CSR_ISP_GAIN_R = CAM_WORD(ISP_GAIN_R),
     CSR_ISP_COMMIT = CAM_WORD(ISP_COMMIT),
     CSR_ISP_GAMMA = CAM_WORD(ISP_GAMMA),
+    CSR_ISP_COLUMN = CAM_WORD(ISP_COLUMN),
     CSR_PHASE = CAM_WORD(PHASE),
     CSR_CLK_DIV = CAM_WORD(CLK_DIV),
     CSR_ISP_CCM = CAM_WORD(ISP_CCM0),           /* 9 words */
@@ -202,6 +204,9 @@ struct fpga {
     int       phase;                    /* PLL phase steps from where the sampling clock started */
     int       eye_ps;                   /* sampling margin found, 0: none */
     int       gamma_srgb;               /* table loaded: -1 none, 0 linear, 1 sRGB */
+    struct columns columns;             /* sums of the last measurement */
+    int       columns_ready;            /* the FPGA has a table for the image in use */
+    uint64_t  columns_retry_ns;         /* not before, after a measurement that failed */
     int       dout_slew;                /* asked for on the command line; -1: default */
     struct sensor_controls ctl;         /* in use; only the stream thread writes it */
     /* The same for the other threads: what a client has set and ctl does not have yet,
@@ -271,15 +276,19 @@ static int map_frame_buffers(struct fpga *f)
 }
 
 /* The FPGA has written these bytes: the caches may hold older ones. */
-static void fpga_prepare(struct frame_source *src, const uint8_t *data, size_t len)
+static void new_data(struct fpga *f, const uint8_t *data, size_t len)
 {
-    struct fpga *f = src->priv;
     struct cam_buffers_range r = {
         .offset = f->fb_offset + (uint32_t)(data - f->fb), .length = (uint32_t)len,
     };
 
     if (f->fb_fd >= 0 && ioctl(f->fb_fd, CAM_BUFFERS_NEW_DATA, &r) < 0)
         perror("camd: CAM_BUFFERS_NEW_DATA");
+}
+
+static void fpga_prepare(struct frame_source *src, const uint8_t *data, size_t len)
+{
+    new_data(src->priv, data, len);
 }
 
 /* Refuse to let the FPGA write into memory Linux is using. */
@@ -968,6 +977,12 @@ static void isp_load_matrix(struct fpga *f, int on)
     }
 }
 
+/* The factor of the column correction for a gain register value; 0: not needed. */
+static uint32_t column_scale(uint16_t code)
+{
+    return columns_scale(mt9p001_analog_gain(code), mt9p001_digital_gain(code));
+}
+
 /*
  * White balance in two parts. The sensor's analog gains do most of it, before
  * the ADC, where it costs the least noise; but they move in steps of 1/8 and
@@ -982,6 +997,7 @@ static void isp_set_gains(struct fpga *f, const struct mt9p001_regs *r)
                        f->ctl.gain * f->ctl.wb_blue };
     double got[3] = { mt9p001_gain_value(r->gain_red), mt9p001_gain_value(r->gain_green),
                       mt9p001_gain_value(r->gain_blue) };
+    const uint16_t code[3] = { r->gain_red, r->gain_green, r->gain_blue };
     double ratio[3], min = 1e9;
 
     for (int i = 0; i < 3; i++) {
@@ -992,7 +1008,9 @@ static void isp_set_gains(struct fpga *f, const struct mt9p001_regs *r)
     for (int i = 0; i < 3; i++) {
         long v = lround(256.0 * ratio[i] / min);
 
-        f->csr[CSR_ISP_GAIN_R + i] = (uint32_t)(v < 256 ? 256 : v > 4095 ? 4095 : v);
+        f->csr[CSR_ISP_GAIN_R + i] = (uint32_t)(v < 256 ? 256 : v > 4095 ? 4095 : v) |
+            (f->columns_ready ? column_scale(code[i]) : 0)
+                << CAM_FRAME_WRITER_ISP_GAIN_R_COLUMNS_SHIFT;
     }
     f->csr[CSR_ISP_BLACK] = ISP_BLACK;
     f->csr[CSR_ISP_COMMIT] = 1;                       /* all together, at a frame start */
@@ -1110,7 +1128,94 @@ static int same_cfg(const struct image_cfg *a, const struct image_cfg *b)
            a->frame_rate == b->frame_rate && a->binning == b->binning &&
            a->skip_rows == b->skip_rows && a->digital_binning == b->digital_binning &&
            a->color_correction == b->color_correction && a->srgb == b->srgb &&
+           a->column_correction == b->column_correction &&
            a->noise_reduction == b->noise_reduction;
+}
+
+/* Would the column correction change this image? Raw data stays as the sensor sends it. */
+static int columns_wanted(const struct image_cfg *img, const struct mt9p001_regs *r)
+{
+    return img->column_correction && img->test_pattern == TEST_PATTERN_OFF &&
+           img->pixel_format != PFNC_BAYER_GR8 &&
+           (column_scale(r->gain_red) || column_scale(r->gain_green) ||
+            column_scale(r->gain_blue));
+}
+
+/* Rows of the images used for that, also if the image itself has fewer. */
+#define COLUMNS_STRIP       256
+#define COLUMNS_RETRY_NS    10000000000ull
+#define COLUMNS_SETTLE      3           /* images after the sensor got its settings */
+
+/*
+ * Measure the sensor's column pattern and load it into the FPGA: images with the shortest
+ * exposure, of the columns that `m` describes, written like any raw image. Leaves the
+ * writer stopped and the sensor with the settings of the strip.
+ */
+static int measure_columns(struct fpga *f, struct mt9p001_mode m)
+{
+    static int16_t table[2][COLUMNS_WIDTH_MAX];
+    uint32_t rows = m.binning == 4 ? MT9P001_BIN4_HEIGHT_MAX :
+                    f->sensor_height / (m.binning ? m.binning : 1);
+    uint32_t size = m.width * COLUMNS_STRIP, stride = (size + 4095) & ~4095u, nbufs, last = COLUMNS_SETTLE;
+    uint64_t begin = now_ns(), deadline;
+    struct mt9p001_regs r;
+    double level;
+
+    m.height = COLUMNS_STRIP;
+    if (m.offset_y > rows - COLUMNS_STRIP)
+        m.offset_y = rows - COLUMNS_STRIP;
+    m.exposure_us = EXPOSURE_TIME_MIN;
+    m.frame_rate = 1000.0;                            /* as fast as it can */
+    m.gain = COLUMNS_GAIN;
+    m.wb_red = m.wb_blue = 1.0;
+    nbufs = f->fb_size / stride > 16 ? 16 : f->fb_size / stride;
+    mt9p001_compute(&m, &r);
+    if (nbufs < 2 || mt9p001_apply(&f->i2c, &r) < 0)
+        return -1;
+    f->csr[CSR_ISP_CTRL] = ISP_FMT_RAW;
+    f->csr[CSR_FRAME_INTERVAL] = 0;
+    f->csr[CSR_WIDTH] = m.width;
+    f->csr[CSR_HEIGHT] = m.height;
+    f->csr[CSR_PATTERN] = TEST_PATTERN_OFF;
+    f->csr[CSR_BUF_BASE] = f->fb_base;
+    f->csr[CSR_BUF_STRIDE] = stride;
+    f->csr[CSR_BUF_COUNT] = nbufs;
+    f->csr[CSR_CTRL] = 1;
+
+    columns_start(&f->columns, m.width);
+    deadline = begin + FRAME_TIMEOUT_NS;
+    while (f->columns.rows[0] + f->columns.rows[1] < COLUMNS_ROWS && now_ns() < deadline) {
+        uint32_t count = f->csr[CSR_FRAME_COUNT];
+
+        if (count > last) {
+            const uint8_t *frame = f->fb + (size_t)((f->csr[CSR_STATUS] >> 8) & 0xF) * stride;
+
+            new_data(f, frame, size);
+            columns_add(&f->columns, frame, m.height);
+            last = count;
+        } else {
+            sleep_ms(1);
+        }
+    }
+    stop_writer(f);
+    if (f->columns.rows[0] + f->columns.rows[1] < COLUMNS_ROWS) {
+        fprintf(stderr, "camd: column correction off: no images to measure it\n");
+        return -1;
+    }
+    level = columns_table(&f->columns, table);
+    if (level < 0) {
+        fprintf(stderr, "camd: column correction off: too bright to measure it (level %.1f)\n",
+                -level);
+        return -1;
+    }
+    for (uint32_t y = 0; y < 2; y++)
+        for (uint32_t x = 0; x < m.width; x++)
+            f->csr[CSR_ISP_COLUMN] = y << CAM_FRAME_WRITER_ISP_COLUMN_ODD_ROW_SHIFT |
+                                     x << CAM_FRAME_WRITER_ISP_COLUMN_COLUMN_SHIFT |
+                                     ((uint32_t)table[y][x] & CAM_FRAME_WRITER_ISP_COLUMN_VALUE_MASK);
+    fprintf(stderr, "camd: column correction measured in %.0f ms, level %.1f\n",
+            (now_ns() - begin) / 1e6, level);
+    return 0;
 }
 
 static int start_writer(struct fpga *f, const struct image_cfg *img)
@@ -1139,6 +1244,12 @@ static int start_writer(struct fpga *f, const struct image_cfg *img)
             return -1;
         }
         mt9p001_compute(&m, &r);
+        f->columns_ready = 0;
+        if (columns_wanted(img, &r) && now_ns() >= f->columns_retry_ns) {
+            f->columns_ready = measure_columns(f, m) == 0;
+            if (!f->columns_ready)
+                f->columns_retry_ns = now_ns() + COLUMNS_RETRY_NS;
+        }
         if (mt9p001_apply(&f->i2c, &r) < 0) {
             fprintf(stderr, "camd: sensor did not acknowledge its configuration\n");
             return -1;
@@ -1220,7 +1331,7 @@ static void focus_run(struct frame_source *src)
         return;
     f->focus_ns = now_ns();
     frame = f->fb + (size_t)((f->csr[CSR_STATUS] >> 8) & 0xF) * f->stride;
-    fpga_prepare(src, frame, cam_payload_size(img));
+    new_data(f, frame, cam_payload_size(img));
     v = ae_focus(frame, img->width, img->height, AE_CELLS);
     focus_publish(f, v);
     if (v > f->focus_best)
@@ -1244,6 +1355,10 @@ static void write_exposure(struct fpga *f)
     f->ae_next = f->csr[CSR_FRAME_COUNT] +
                  (shutter == f->shutter ? SETTLE_FRAMES_GAIN : SETTLE_FRAMES_EXPOSURE);
     f->shutter = shutter;
+    /* The first gain that needs the column correction: start again, with a measurement. */
+    if (!f->columns_ready && columns_wanted(&f->applied, &r) &&
+        now_ns() >= f->columns_retry_ns)
+        f->running = 0;
 }
 
 static void hdmi_control(struct fpga *f)

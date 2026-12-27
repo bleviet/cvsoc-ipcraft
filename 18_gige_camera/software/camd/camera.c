@@ -109,6 +109,7 @@ void cam_init(struct camera *c, const struct cam_identity *id)
         .frame_rate = 10.0f,
         .binning = 1,
         .digital_binning = 1, .color_correction = 1, .srgb = 1,
+        .column_correction = 1,
     };
     c->controls = (struct sensor_controls)SENSOR_CONTROLS_DEFAULT;
     file_access_init(&c->files, id->update_socket);
@@ -292,6 +293,7 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
     case REG_COLOR_CORRECTION: *v = c->img.color_correction; break;
     case REG_GAMMA_SRGB:       *v = c->img.srgb; break;
     case REG_NOISE_REDUCTION:  *v = c->img.noise_reduction; break;
+    case REG_COLUMN_CORRECTION: *v = c->img.column_correction; break;
     case REG_FPGA_AVAILABLE:   *v = c->src && c->src->read_fpga; break;
     case REG_CAPTURE_FRAMES:
     case REG_CAPTURE_OVERFLOWS:
@@ -394,6 +396,11 @@ static uint16_t write_image_reg(struct camera *c, uint32_t addr, uint32_t v)
         if (v > 1)
             return GEV_STATUS_INVALID_PARAMETER;
         img->srgb = v;
+        break;
+    case REG_COLUMN_CORRECTION:
+        if (v > 1)
+            return GEV_STATUS_INVALID_PARAMETER;
+        img->column_correction = v;
         break;
     case REG_NOISE_REDUCTION:
         if (v > NOISE_REDUCTION_MAX)
@@ -563,6 +570,7 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_COLOR_CORRECTION:
     case REG_GAMMA_SRGB:
     case REG_NOISE_REDUCTION:
+    case REG_COLUMN_CORRECTION:
         return write_image_reg(c, addr, v);
     case REG_EXPOSURE_AUTO:
     case REG_EXPOSURE_TIME:

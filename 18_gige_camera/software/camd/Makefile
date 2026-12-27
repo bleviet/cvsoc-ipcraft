@@ -16,10 +16,10 @@ CPPFLAGS += $(addprefix -I,$(CAM_IP) ../cam_buffers)
 # Another version than that in camd.c, for an update package
 CPPFLAGS += $(if $(CAMD_VERSION),'-DCAMD_VERSION="$(CAMD_VERSION)"')
 
-SRCS = adv7513.c ae.c camd.c camera.c file_access.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
+SRCS = adv7513.c ae.c camd.c camera.c columns.c file_access.c gvcp.c gvsp.c i2c_bitbang.c mt9p001.c \
        source_fpga.c source_sim.c update_service.c xml_blob.c
 HDRS = ../cam_buffers/cam_buffers.h adv7513.h $(wildcard $(addsuffix /*.h,$(CAM_IP))) \
-       ae.h camera.h file_access.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h update_service.h util.h
+       ae.h camera.h columns.h file_access.h gev.h gvcp.h gvsp.h i2c_bitbang.h mt9p001.h source.h update_service.h util.h
 XML  = genicam/cvsoc_camera.xml
 XML_CORES = $(foreach c,$(CORES),$(IP)/$(c)/sw/$(c)_genicam.xml)
 
@@ -35,19 +35,24 @@ $(OUT)/camd_genicam.xml: $(XML) $(XML_CORES)
 $(OUT)/camd: $(SRCS) $(HDRS) $(OUT)/camd_genicam.xml
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Wa,-I$(OUT) -pthread -o $@ $(SRCS) $(LDFLAGS) -lm
 
-# Host unit tests: MT9P001 timing model, auto exposure, window onto the FPGA registers.
-check: $(OUT)/test_mt9p001 $(OUT)/test_ae $(OUT)/test_camera
+# Host unit tests: MT9P001 timing model, auto exposure, column correction, window onto the FPGA registers.
+check: $(OUT)/test_mt9p001 $(OUT)/test_ae $(OUT)/test_columns $(OUT)/test_camera
 	$(OUT)/test_mt9p001
 	$(OUT)/test_ae
+	$(OUT)/test_columns
 	$(OUT)/test_camera
 
-$(OUT)/test_mt9p001: test_mt9p001.c mt9p001.c i2c_bitbang.c mt9p001.h i2c_bitbang.h util.h
+$(OUT)/test_mt9p001: test_mt9p001.c mt9p001.c i2c_bitbang.c columns.h mt9p001.h i2c_bitbang.h util.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -o $@ test_mt9p001.c mt9p001.c i2c_bitbang.c $(LDFLAGS) -lm
 
 $(OUT)/test_ae: test_ae.c ae.c ae.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -o $@ test_ae.c ae.c $(LDFLAGS) -lm
+
+$(OUT)/test_columns: test_columns.c columns.c columns.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -o $@ test_columns.c columns.c $(LDFLAGS) -lm
 
 $(OUT)/test_camera: test_camera.c camera.c ae.c file_access.c update_service.c camera.h source.h \
                     gev.h util.h ae.h file_access.h update_service.h

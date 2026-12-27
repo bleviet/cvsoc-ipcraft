@@ -665,6 +665,7 @@ one pixel per clock at 96 MHz, on 12-bit linear values until the last step:
 
 ```text
 sensor, 12 bit Bayer
+  │  columns          subtract the sensor's vertical lines (ColumnCorrection)
   │  black level      subtract 168 (the sensor's black target), clamp at 0
   │  white balance    × gain per color, in 1/256 (finer than the sensor's 1/8 steps)
   │  5x5 window       4 line buffers, borders mirrored ──► statistics for AE and AWB
@@ -683,6 +684,7 @@ RGB8 (3 bytes per pixel) or Mono8 ──► 64-bit words ──► async_fifo �
 | `DigitalBinning` | 1, 2, 4 | Averages after demosaicing, in linear light: a smaller image with less noise and no aliasing, at the sensor's frame rate for the unbinned image. Combines with the sensor's `Binning*`. `Width`, `Height` and the maxima follow. Not for `BayerGR8`. |
 | `ColorCorrectionEnable` | on (default), off | The matrix below, or the unit matrix |
 | `GammaSRGB` | on (default), off | sRGB transfer curve, or the top 8 bits |
+| `ColumnCorrection` | on (default), off | Subtracts the lines that the sensor adds at a high gain, see [Vertical lines](#vertical-lines) |
 
 - **Why these algorithms.** Malvar-He-Cutler needs only additions and
   shifts on a 5x5 neighbourhood and is clearly sharper and freer of color
@@ -993,6 +995,56 @@ covered columns was not needed.
 
 To look for it: `camd --sensor-reg 0x02=142` moves the window over the covered columns (the first 68 columns of the image),
 `0x20=0xC000` switches Row BLC off, and `0x02=16 0x20=0xC040` goes back.
+
+### Vertical lines
+
+**Symptom** (2026-12-27): with sensor binning 4 in a dim room (18 ms, gain 46) the picture has fine vertical lines, the
+same in every frame.
+
+**Cause.** Each column of the sensor has an amplifier with a small offset of its own. Pictures with the shortest exposure
+(50 µs, nearly dark) show the offsets alone:
+
+- They are the same in all rows of one color, but differ between even and odd rows.
+- They do not depend on the light. All binning modes have them, about equally strong.
+- Above the highest analog gain (15.75) they grow with the digital gain alone (correlation 1.00). Below it they become
+  weak quickly and take another form: at gain 12 they are at most a tenth of those at gain 46.
+
+**Fix.** `ip/cam_frame_writer/rtl/isp_columns.vhd` subtracts one value per column and row parity before the black level
+and the white balance, times a factor per color. camd (`columns.c`) fills the table and sets the factors:
+
+- It measures in a strip of 256 rows at 50 µs and gain 31.5, 4096 rows in all. That takes 0.2 s. No lens cap is needed.
+- It measures at the start of a stream, or when the gain first needs it. A running stream then pauses
+  once for 0.2 s (binning 4) to 0.5 s (full resolution). In bright light it never measures, because the strip
+  could show the scene. If the strip is too bright anyway (a high gain set by hand), the correction stays off, and camd tries
+  again after 10 seconds at the earliest.
+- A new gain needs a new factor only. The correction fades in between the analog gains 12 and 15.75.
+- Clipped pixels are left alone, or white areas would get lines.
+
+Lines in `RGB8` without the sRGB curve and the color matrix, in steps of 8 bits (median deviation of the column means from
+their neighbors, 50 µs, sensor binning 4):
+
+| Gain | Off (R, G, B) | On (R, G, B) |
+|---|---|---|
+| 12 | 0.19, 0.19, 0.20 | 0.20, 0.19, 0.20 |
+| 14 | 0.34, 0.24, 0.32 | 0.13, 0.14, 0.13 |
+| 17 | 0.88, 0.64, 0.82 | 0.04, 0.03, 0.04 |
+| 31.5 | 1.62, 1.19, 1.58 | 0.06, 0.05, 0.07 |
+| 46 | 2.33, 1.76, 2.25 | 0.08, 0.07, 0.09 |
+
+In a picture of the room (6 ms, gain 46) they fell from between 2.1 and 2.7 to 0.3, and the brightness stayed the same. Windows,
+binning 1 and 2, skipped rows, noise reduction and pipeline binning were checked too.
+
+**Limits.** `BayerGR8` stays as the sensor sends it, so there the lines remain. The random noise remains in every format.
+
+**How long a table is valid.** With the sensor switched off for 5 minutes before, the table from the start left 0.07 to 0.10 at
+gain 46, and the same 2 minutes later. A table some minutes old was as good as a new one. Longer times and large changes of the
+temperature were not measured; every start of a stream that needs the correction measures again.
+
+**Cost:** the whole design now takes 5,820 ALMs (14 %), 163 RAM blocks (29 %) and 43 DSP blocks (38 %). The
+worst setup slack is 1.4 ns.
+
+**Not used:** the covered rows of the sensor as a reference in every frame. With binning 4 and a normal
+exposure they could not be read separately from the picture.
 
 ### HDMI preview
 

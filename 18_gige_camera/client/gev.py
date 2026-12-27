@@ -60,7 +60,8 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            FILE_SELECTOR=0x100A8, FILE_OPERATION=0x100AC, FILE_EXECUTE=0x100B0,
            FILE_OPEN_MODE=0x100B4, FILE_OFFSET=0x100B8, FILE_LENGTH=0x100BC,
            FILE_STATUS=0x100C0, FILE_RESULT=0x100C4, FILE_SIZE=0x100C8,
-           FIRMWARE_INSTALL=0x100CC, FILE_BUFFER=0x40000)   # used by firmware.py
+           FIRMWARE_INSTALL=0x100CC, COLUMN_CORRECTION=0x100D0,
+           FILE_BUFFER=0x40000)   # used by firmware.py
 
 # The names of the settings in the GenICam description: name -> (register, type, unit)
 FEATURES = {
@@ -70,6 +71,7 @@ FEATURES = {
     "BinningHorizontal": ("BINNING", int, ""), "BinningSkipRows": ("BINNING_SKIP_ROWS", int, ""),
     "DigitalBinning": ("DIGITAL_BINNING", int, ""),
     "ColorCorrectionEnable": ("COLOR_CORRECTION", int, ""), "GammaSRGB": ("GAMMA_SRGB", int, ""),
+    "ColumnCorrection": ("COLUMN_CORRECTION", int, ""),
     "NoiseReduction": ("NOISE_REDUCTION", int, ""),
     "AcquisitionFrameRate": ("FRAME_RATE", float, "Hz"),
     "ExposureAuto": ("EXPOSURE_AUTO", int, ""),

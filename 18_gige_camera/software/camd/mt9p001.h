@@ -205,5 +205,7 @@ int mt9p001_test_colors(struct i2c_bus *bus, uint16_t green, uint16_t red, uint1
 void mt9p001_output_slew(unsigned dout, unsigned pixclk);
 /* The gain a gain register value gives (analog x digital). */
 double mt9p001_gain_value(uint16_t code);   /* with MT9P001_WHITE_GAIN in it */
+double mt9p001_analog_gain(uint16_t code);
+double mt9p001_digital_gain(uint16_t code);
 
 #endif /* MT9P001_H */

@@ -36,7 +36,7 @@ GVSP_OVERHEAD = 36          # IP + UDP + GVSP headers, counted in SCPS
 WIDTH_INC, WIDTH_MIN, HEIGHT_INC, HEIGHT_MIN = 8, 64, 2, 2   # camera.h
 CONFIG_KEYS = ("width", "height", "offset_x", "offset_y", "pixel_format", "test_pattern",
                "binning", "skip_rows", "digital_binning", "color_correction", "gamma_srgb",
-               "noise_reduction")
+               "column_correction", "noise_reduction")
 # Settings that take effect without a restart of the stream: key -> GenICam feature, limits.
 # The automatics come first: a value can only be set when its automatic is off.
 CONTROLS = {
@@ -156,19 +156,29 @@ class Camera:
                      "BINNING", "BINNING_SKIP_ROWS", "DIGITAL_BINNING", "COLOR_CORRECTION",
                      "GAMMA_SRGB", "NOISE_REDUCTION")
             v = dict(zip(names, self.gvcp.read_regs(*(reg[n] for n in names))))
+            columns = self.optional("COLUMN_CORRECTION")
             self.config = dict(
                 sensor_width=v["SENSOR_WIDTH"], sensor_height=v["SENSOR_HEIGHT"],
                 width_max=v["WIDTH_MAX"], height_max=v["HEIGHT_MAX"],
                 binning=v["BINNING"], skip_rows=v["BINNING_SKIP_ROWS"],
                 digital_binning=v["DIGITAL_BINNING"],
                 color_correction=v["COLOR_CORRECTION"], gamma_srgb=v["GAMMA_SRGB"],
-                noise_reduction=v["NOISE_REDUCTION"],
+                noise_reduction=v["NOISE_REDUCTION"], column_correction=columns,
                 width=v["WIDTH"], height=v["HEIGHT"],
                 offset_x=v["OFFSET_X"], offset_y=v["OFFSET_Y"],
                 pixel_format=v["PIXEL_FORMAT"], test_pattern=v["TEST_PATTERN"],
                 fps=round(self.gvcp.read_float(reg["FRAME_RATE"]), 3),
                 fps_max=round(self.gvcp.read_float(reg["FRAME_RATE_MAX"]), 3))
             self.read_controls()
+
+    def optional(self, name):
+        """A register that older versions of camd do not have; None: this one does not."""
+        try:
+            return self.gvcp.read_reg(gev.REG[name])
+        except gev.GevError as e:
+            if e.status != gev.INVALID_ADDRESS:
+                raise
+            return None
 
     def read_controls(self):
         """The automatics change some of them all the time."""
@@ -258,6 +268,8 @@ class Camera:
                 self.gvcp.write_reg(reg["COLOR_CORRECTION"], c["color_correction"])
                 self.gvcp.write_reg(reg["GAMMA_SRGB"], c["gamma_srgb"])
                 self.gvcp.write_reg(reg["NOISE_REDUCTION"], c["noise_reduction"])
+                if c["column_correction"] is not None:
+                    self.gvcp.write_reg(reg["COLUMN_CORRECTION"], c["column_correction"])
                 self.gvcp.write_reg(reg["BINNING_SKIP_ROWS"], c["skip_rows"])
                 if before != [c["binning"], c["digital_binning"]]:
                     self.gvcp.write_reg(reg["BINNING"], c["binning"])

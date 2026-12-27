@@ -29,7 +29,7 @@
 #include "util.h"
 
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
-#define CAMD_VERSION "0.4.0"
+#define CAMD_VERSION "0.5.0"
 #endif
 
 extern const unsigned char camd_xml_start[], camd_xml_end[];

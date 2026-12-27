@@ -162,7 +162,7 @@
   .field output { color: var(--text); font-variant-numeric: tabular-nums; }
   .note { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
   .note.first { margin-top: 12px; }
-  .note[hidden] { display: none; }
+  .note[hidden], .switch[hidden] { display: none; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   .grid2.middle { align-items: center; }
   .grid2.middle .field, .grid2.middle label.switch { margin-top: 10px; }
@@ -488,6 +488,10 @@
       </div>
       <label class="switch"><span>Color correction</span><input id="camColor" type="checkbox"></label>
       <label class="switch"><span>sRGB curve</span><input id="camGamma" type="checkbox"></label>
+      <label class="switch" title="At a high gain the sensor adds vertical lines, the same in every picture. The camera measures them in the dark and subtracts them.">
+        <span>Column correction<small>No vertical lines in dim light</small></span>
+        <input id="camColumns" type="checkbox">
+      </label>
       <p class="note" id="pipelineNote" hidden>Raw Bayer frames bypass the rest of the pipeline: these settings need RGB8 or Mono8.</p>
     </div>
 
@@ -1203,6 +1207,8 @@ function loadForm(c) {
   $("skipRows").disabled = c.binning === 1;
   $("digitalBinning").value = c.digital_binning; $("camNoise").value = c.noise_reduction;
   $("camColor").checked = c.color_correction === 1; $("camGamma").checked = c.gamma_srgb === 1;
+  $("camColumns").checked = c.column_correction === 1;
+  $("camColumns").closest("label").hidden = c.column_correction == null;   // an older camera
   pipelineControls(c.pixel_format);
   $("fps").value = c.fps; $("fps").max = c.fps_max;
   $("fpsMax").checked = c.fps >= c.fps_max - 0.001;
@@ -1239,7 +1245,7 @@ function formConfig() {
     binning: Number($("binning").value), skip_rows: $("skipRows").checked ? 1 : 0,
     digital_binning: Number($("digitalBinning").value),
     color_correction: $("camColor").checked ? 1 : 0, gamma_srgb: $("camGamma").checked ? 1 : 0,
-    noise_reduction: Number($("camNoise").value),
+    column_correction: $("camColumns").checked ? 1 : 0, noise_reduction: Number($("camNoise").value),
     fps: $("fpsMax").checked ? 0 : Number($("fps").value) || 0,
   };
 }
@@ -1605,7 +1611,7 @@ for (const b of document.querySelectorAll("[data-copy]"))
 // The camera's pipeline settings apply to RGB8 and Mono8 only.
 function pipelineControls(format) {
   const raw = Number(format) === BAYER_GR8;
-  for (const id of ["digitalBinning", "camColor", "camGamma"]) $(id).disabled = raw;
+  for (const id of ["digitalBinning", "camColor", "camGamma", "camColumns"]) $(id).disabled = raw;
   if (raw) $("digitalBinning").value = "1";
   $("pipelineNote").hidden = !raw;
   syncSegments();

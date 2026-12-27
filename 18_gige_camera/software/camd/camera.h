@@ -77,8 +77,11 @@
 #define REG_FILE_RESULT         0x000100C4  /* RO: bytes read or written */
 #define REG_FILE_SIZE           0x000100C8  /* RO */
 #define REG_FIRMWARE_INSTALL    0x000100CC  /* write 1: install FirmwareUpdate */
+/* 1: subtract the vertical lines that the sensor adds at a high gain (columns.h). Image
+ * pipeline (RGB8 and Mono8 from the sensor) */
+#define REG_COLUMN_CORRECTION   0x000100D0
 #define REG_FILE_BUFFER         0x00040000  /* FILE_BUFFER_SIZE bytes */
-#define REG_LAST                REG_FIRMWARE_INSTALL
+#define REG_LAST                REG_COLUMN_CORRECTION
 
 /* The registers of the FPGA cores, read-only: writing them would go around the limits of
  * the settings above. The offset is that of qsys/system.tcl; IPCraft describes them
@@ -155,6 +158,7 @@ struct image_cfg {
     uint32_t digital_binning;           /* 1, 2 or 4 */
     uint32_t color_correction;          /* colour matrix on */
     uint32_t srgb;                      /* sRGB curve (0: linear) */
+    uint32_t column_correction;         /* subtract the sensor's vertical lines */
     uint32_t noise_reduction;           /* frames averaged, 0: off */
 };
 

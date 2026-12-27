@@ -187,11 +187,19 @@ void mt9p001_output_slew(unsigned dout, unsigned pixclk)
                                 (dout & 7) << 10 | (pixclk & 7) << 7);
 }
 
+double mt9p001_analog_gain(uint16_t code)
+{
+    return (code & 0x3F) / 8.0 * ((code & 0x40) ? 2.0 : 1.0);
+}
+
+double mt9p001_digital_gain(uint16_t code)
+{
+    return 1.0 + ((code >> 8) & 0x7F) / 8.0;
+}
+
 double mt9p001_gain_value(uint16_t code)
 {
-    double analog = (code & 0x3F) / 8.0 * ((code & 0x40) ? 2.0 : 1.0);
-
-    return analog * (1.0 + ((code >> 8) & 0x7F) / 8.0);
+    return mt9p001_analog_gain(code) * mt9p001_digital_gain(code);
 }
 
 static int write_gains(struct i2c_bus *b, const struct mt9p001_regs *r)
