@@ -81,6 +81,9 @@ export const phases = [
   { id: "p17", tag: "17", title: "OPC UA", track: "os", cores: [],
     summary: "The protocol of industrial automation.",
     folders: ["17_opcua_hps_led"] },
+  { id: "p19", tag: "19", title: "Secure OPC UA", track: "os", cores: [],
+    summary: "Certificates, users with roles, and signed updates over an encrypted connection.",
+    folders: ["19_opcua_secure_update"] },
   { id: "p18", tag: "18", title: "A GigE Vision camera", track: "cam", cores: ["cam_frame_writer", "hdmi_preview", "temporal_denoise"],
     summary: "Existing VHDL described with IPCraft: a network camera.",
     folders: ["18_gige_camera"] },
@@ -147,6 +150,7 @@ export const pages = [
   { src: "13_secure_boot/README.md", section: "tutorials", group: "os", slug: "13-secure-boot", label: "13: Secure boot", phase: "p13" },
   { src: "16_field_update/README.md", section: "tutorials", group: "os", slug: "16-field-update", label: "16: Updates over the network", phase: "p16" },
   { src: "17_opcua_hps_led/README.md", section: "tutorials", group: "os", slug: "17-opcua-hps-led", label: "17: OPC UA", phase: "p17" },
+  { src: "19_opcua_secure_update/README.md", section: "tutorials", group: "os", slug: "19-opcua-secure-update", label: "19: Secure OPC UA", phase: "p19" },
   { src: "18_gige_camera/README.md", section: "tutorials", group: "cam", slug: "18-gige-camera", label: "18: A GigE Vision camera", phase: "p18" },
 
   // ── How-to guides ────────────────────────────────────────────────────────

@@ -16,6 +16,7 @@ make compare PHASE=15 [DIFF=1]             # a phase here and in ../cvsoc
 make -C 11_ethernet_hps_led debug-server   # a Linux program on the board for GDB (F5 in VS Code)
 make intellisense                          # .intellisense/ for VS Code: how each C file is compiled
 make -C 18_gige_camera firmware            # signed update; common/software/firmware_update/
+make -C 19_opcua_secure_update sim         # a board on this PC; make update-v2 BOARD=localhost
 make -C workbench test site                # steps and pages of the browser interface
 ```
 
@@ -55,6 +56,8 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
   `camd --stop-fpga` does the first (`hdmi_preview` reads on without `SHOW`). `fpga_load` closes the bridges, but the one on older SD cards does not: phase 18
   brings its own (`make -C 18_gige_camera loader`).
 - `.keys/update.pem` signs updates (`common/make/firmware_update.mk`). Never commit or delete it: boards accept no other key.
+- `.keys/opcua/` has the CA that boards of phase 19 trust. The same rule.
+- Not `AS` and `NAME` as variables of a Makefile: `make` has the assembler in `AS`, WSL the computer in `NAME`.
 - With a direct cable the board has a new random IPv6 address at every start, which WSL2 cannot reach. SSH only
   through `common/scripts/board-ssh.sh` (`BOARD=auto`).
 - JTAG only through the `make` targets: two `jtagd` of different Quartus versions fight for the USB-Blaster.

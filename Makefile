@@ -26,7 +26,7 @@ phases:
 verify test-ip:
 	$(MAKE) -C ip $(if $(filter verify,$@),verify,test)
 
-TESTED = 11_ethernet_hps_led 16_field_update 17_opcua_hps_led 18_gige_camera
+TESTED = 11_ethernet_hps_led 16_field_update 17_opcua_hps_led 18_gige_camera 19_opcua_secure_update
 test:
 	@set -e; for p in $(TESTED); do $(MAKE) -C $$p test; done
 

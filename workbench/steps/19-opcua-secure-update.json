@@ -1,0 +1,355 @@
+{
+  "page": "tutorials/19-opcua-secure-update",
+  "source": "19_opcua_secure_update/README.md",
+  "phase": "p19",
+  "checks": ["quartus", "buildroot"],
+  "steps": [
+    {
+      "id": "setup",
+      "kind": "setup",
+      "title": "Check your setup"
+    },
+    {
+      "id": "test",
+      "title": "Test everything on this computer",
+      "note": "No board needed. The first time it downloads and compiles two libraries, which takes a minute.",
+      "dir": "19_opcua_secure_update",
+      "target": "test",
+      "sources": [
+        "19_opcua_secure_update/software/opcua_server/*",
+        "19_opcua_secure_update/software/libraries/*",
+        "19_opcua_secure_update/software/update/*.py",
+        "common/software/firmware_update/*",
+        "19_opcua_secure_update/client/*.py",
+        "19_opcua_secure_update/requirements.txt"
+      ],
+      "locks": ["19_opcua_secure_update"]
+    },
+    {
+      "id": "sim",
+      "title": "Start the simulated board",
+      "note": "Runs on this computer until you stop it. Starts with version 1.0.0 each time.",
+      "dir": "19_opcua_secure_update",
+      "target": "sim",
+      "sources": [
+        "19_opcua_secure_update/software/opcua_server/*",
+        "19_opcua_secure_update/software/libraries/*",
+        "19_opcua_secure_update/software/update/*.py",
+        "common/software/firmware_update/*"
+      ],
+      "service": true,
+      "ready": "\"status\": \"started\"",
+      "locks": ["19_opcua_secure_update", "opcua-port"]
+    },
+    {
+      "id": "endpoints",
+      "title": "Ask which connections there are",
+      "dir": "19_opcua_secure_update",
+      "target": "endpoints",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "title": "Look around as an observer",
+      "dir": "19_opcua_secure_update",
+      "target": "browse",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost", "ROLE": "observer"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Switch the LEDs as an operator",
+      "dir": "19_opcua_secure_update",
+      "target": "write",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost", "VAL": "{pattern}"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "status",
+      "title": "Ask for the versions",
+      "dir": "19_opcua_secure_update",
+      "target": "status",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "update",
+      "title": "Update to version 2",
+      "note": "The server replaces itself.",
+      "dir": "19_opcua_secure_update",
+      "target": "update-v2",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "update-foreign",
+      "title": "Send an update with a foreign signature",
+      "note": "It must be rejected.",
+      "dir": "19_opcua_secure_update",
+      "target": "update-foreign",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "update-crash",
+      "title": "Send an update that crashes",
+      "note": "The old version must come back.",
+      "dir": "19_opcua_secure_update",
+      "target": "update-crash",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "attack-unencrypted",
+      "title": "Attack: a connection without encryption",
+      "dir": "19_opcua_secure_update",
+      "target": "attack-unencrypted",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "attack-stranger",
+      "title": "Attack: an unknown computer with the right password",
+      "dir": "19_opcua_secure_update",
+      "target": "attack-stranger",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "attack-operator-update",
+      "title": "Attack: an operator sends an update",
+      "dir": "19_opcua_secure_update",
+      "target": "attack-operator-update",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "attack-guess",
+      "title": "Attack: guess a password",
+      "note": "Afterwards the observer is locked for 30 seconds.",
+      "dir": "19_opcua_secure_update",
+      "target": "attack-guess",
+      "needs": ["sim"],
+      "args": {"BOARD": "localhost"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "laptop",
+      "title": "Trust one more computer",
+      "note": "Makes a key and a certificate for a laptop.",
+      "dir": "19_opcua_secure_update",
+      "target": "client",
+      "args": {"PC": "laptop"},
+      "locks": ["19_opcua_secure_update-client"]
+    },
+    {
+      "id": "revoke",
+      "title": "Revoke a lost laptop",
+      "note": "Sends the new list to the board, and tries to get in with the certificate of the laptop.",
+      "dir": "19_opcua_secure_update",
+      "target": "revoke",
+      "needs": ["sim", "laptop"],
+      "args": {"BOARD": "localhost", "PC": "laptop"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No certificate of this board",
+          "text": "No server answered. Start the simulated board first."
+        }
+      ]
+    },
+    {
+      "id": "rbf",
+      "title": "Prepare the FPGA design",
+      "note": "Converts the design of phase 05 for Linux. If it was not built yet, it is built first.",
+      "dir": "19_opcua_secure_update",
+      "target": "rbf",
+      "sources": [
+        "05_hps_led/project.tcl",
+        "05_hps_led/hdl/*",
+        "05_hps_led/qsys/system.tcl",
+        "common/qsys/*.tcl",
+        "common/board/de10_nano/*",
+        "ip/led_controller/rtl/*.vhd",
+        "ip/led_controller/altera/*_hw.tcl"
+      ],
+      "outputs": ["19_opcua_secure_update/build/de10_nano.rbf"],
+      "stages": "quartus-hps",
+      "locks": ["19_opcua_secure_update", "05_hps_led"]
+    },
+    {
+      "id": "linux",
+      "title": "Build the SD card image",
+      "note": "Compiles the cross compiler, the kernel, U-Boot and the programs. The first time takes 30 to 60 minutes and about 10 GB.",
+      "dir": "19_opcua_secure_update",
+      "target": "buildroot",
+      "needs": ["rbf"],
+      "sources": [
+        "common/buildroot/de10_nano.config",
+        "common/buildroot/board/*",
+        "19_opcua_secure_update/buildroot/phase.config",
+        "19_opcua_secure_update/software/opcua_server/*",
+        "19_opcua_secure_update/software/libraries/*",
+        "19_opcua_secure_update/software/update/*.py",
+        "common/software/firmware_update/*",
+        "common/software/linux/*"
+      ],
+      "outputs": ["19_opcua_secure_update/build/buildroot/images/sdcard.img"],
+      "stages": "buildroot",
+      "locks": ["19_opcua_secure_update", "buildroot"]
+    },
+    {
+      "id": "card",
+      "kind": "manual",
+      "title": "Write the SD card",
+      "needs": ["linux"],
+      "note": "This erases the card, so you do it yourself. Find the name of the card with lsblk and check it twice.",
+      "commands": ["lsblk", "make -C 19_opcua_secure_update flash SDCARD=/dev/sdX"]
+    },
+    {
+      "id": "boot",
+      "kind": "confirm",
+      "title": "Boot the board",
+      "needs": ["card"],
+      "question": "Does Linux start and show the login prompt on the serial console?",
+      "if_no": "Check that the card is fully inserted, that MSEL is 01010, and that the terminal runs at 115200 baud."
+    },
+    {
+      "id": "provision",
+      "title": "Set up the trust",
+      "note": "Needs your SSH key on the board: ssh-copy-id, see above.",
+      "dir": "19_opcua_secure_update",
+      "target": "provision",
+      "args": {"BOARD": "{board}"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "Permission denied",
+          "text": "Your SSH key is not on the board yet: ssh-copy-id root@<board>, password root."
+        },
+        {
+          "match": "timed out|No route to host|unreachable|Connection refused",
+          "text": "The board did not answer over SSH. Check its address and the network cable."
+        },
+        {
+          "match": "opcua-provision: not found",
+          "text": "The board runs the SD card of another phase."
+        }
+      ]
+    },
+    {
+      "id": "browse-board",
+      "title": "Look around on the board",
+      "dir": "19_opcua_secure_update",
+      "target": "browse",
+      "args": {"BOARD": "{board}"},
+      "locks": ["19_opcua_secure_update-client"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No route to host|unreachable",
+          "text": "The board did not answer. Check its address and the network cable, and that it runs the SD card of this phase."
+        },
+        {
+          "match": "No certificate of this board|closes the connection|BadCertificate|BadSecurityChecksFailed",
+          "text": "This PC and the board do not know each other. Click “Set up the trust” first."
+        }
+      ]
+    },
+    {
+      "id": "update-board",
+      "title": "Update the board to version 2",
+      "note": "The LEDs change to 0xA5.",
+      "dir": "19_opcua_secure_update",
+      "target": "update-v2",
+      "args": {"BOARD": "{board}"},
+      "locks": ["19_opcua_secure_update-client", "19_opcua_secure_update"],
+      "hints": [
+        {
+          "match": "No connection to|Connection refused|timed out|No route to host|unreachable",
+          "text": "The board did not answer. Check its address and the network cable, and that it runs the SD card of this phase."
+        },
+        {
+          "match": "No certificate of this board|closes the connection|BadCertificate|BadSecurityChecksFailed",
+          "text": "This PC and the board do not know each other. Click “Set up the trust” first."
+        }
+      ]
+    }
+  ]
+}

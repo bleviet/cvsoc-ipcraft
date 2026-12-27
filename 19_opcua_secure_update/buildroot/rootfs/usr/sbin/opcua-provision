@@ -1,0 +1,33 @@
+#!/bin/sh
+# Tells the board whom it may trust. Reads a tar file with trusted/, revoked/, issuers/ and
+# users: `make provision` on the PC sends it over SSH, after it has set the clock.
+set -e
+umask 027
+
+# The password of root is known to everybody who has read the tutorial: only keys from now on.
+# First of all, so that no board is set up and still open.
+if [ ! -s /root/.ssh/authorized_keys ]; then
+    echo "First put your SSH key on the board: ssh-copy-id root@<board>" >&2
+    exit 1
+fi
+mkdir -p /etc/default
+echo 'DROPBEAR_ARGS="-s"' > /etc/default/dropbear
+/etc/init.d/S50dropbear stop
+sleep 1
+/etc/init.d/S50dropbear start < /dev/null > /dev/null 2>&1
+
+# Only what is sent now counts, nothing from an earlier setup.
+/etc/init.d/S50opcua stop
+mkdir -p /etc/opcua
+rm -rf /etc/opcua/trusted /etc/opcua/revoked /etc/opcua/issuers
+tar -C /etc/opcua -xf -
+
+# The key is made here, once, and does not leave the board.
+/opt/opcua/slots/active/opcua_server --folder /etc/opcua --create-identity
+
+# The server can read all this, but change nothing: whoever breaks into it cannot add trust.
+chown -R root:opcua /etc/opcua
+chmod -R u=rwX,g=rX,o= /etc/opcua
+touch /etc/opcua/clock
+
+/etc/init.d/S50opcua start

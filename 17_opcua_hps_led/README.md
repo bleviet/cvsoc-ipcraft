@@ -65,7 +65,7 @@ make browse BOARD=192.168.1.100
 
 The other commands are the same. A general client such as UaExpert may expect more than this
 small server offers: `software/led_opcua_server/ua_micro.c` has only the part of OPC UA that this
-phase needs, and no encryption.
+phase needs, and no encryption: that comes in phase 19.
 
 ## Three ways to get data
 
@@ -80,4 +80,4 @@ phase needs, and no encryption.
 `make compare` shows the price: setting the LEDs takes 2 bytes with the protocol of phase 11 and
 53 bytes with OPC UA. In return the client needs no header file and no `.proto`.
 
-Next: [18_gige_camera](../18_gige_camera/README.md)
+Next: [19_opcua_secure_update](../19_opcua_secure_update/README.md), OPC UA with encryption and users

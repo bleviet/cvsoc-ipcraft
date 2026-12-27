@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_OPCUA_UPDATE_PATH/package/opcua-server/Config.in"

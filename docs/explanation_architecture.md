@@ -93,7 +93,7 @@ quartus.mk               find Quartus or its Docker image, USB-Blaster
     │   └── niosv.mk     04b, 06b, 08b
     ├── hps_system.mk    compile flow for the DDR3 pins of the HPS: 18
     │   └── hps.mk       ARM programs, OpenOCD, GDB: 05, 07, 09, 14, 15
-    ├── linux.mk         Buildroot, programs for Linux: 10, 11, 16, 17
+    ├── linux.mk         Buildroot, programs for Linux: 10, 11, 16, 17, 19
     └── (directly)       13
 ```
 
@@ -117,18 +117,24 @@ it updates:
 ```text
  PC      pack.py             signs a package (common/make/firmware_update.mk)
            │
- board   16: HTTP            18: local socket             front ends: how a package arrives
+ board   16: HTTP            18, 19: local socket         front ends: how a package arrives
            └────────┬──────────────┘
          slots.py                                         two slots, commit, rollback, start of the board
            ├── bundle.py, signature.py                    is a package or a slot genuine and complete?
            └── Product                                    stop, load the FPGA, start, check
                  ├── LedProduct      16_field_update/daemon/ota_daemon.py
-                 └── CameraProduct   18_gige_camera/software/update/camera_update.py
+                 ├── CameraProduct   18_gige_camera/software/update/camera_update.py
+                 └── OpcUaProduct    19_opcua_secure_update/software/update/opcua_update.py
 ```
 
 In phase 18 two programs use the local socket: `camera_update.py install` for a file that came over SSH, and
 camd for one that came over the connection of the camera. camd (`file_access.c`) does not look into the package. It only
 offers the standard GenICam features for files, and passes the request on.
+
+In phase 19 `opcua_server` does the same with methods of OPC UA, but without root rights: the socket is open for
+its user, too. So the program that talks to the network and the one that may write to a slot are different
+programs with different rights. `board.py` has what the products of 18 and 19 share: loading a design, starting a
+program. `update_service.c` is the C side of the socket.
 
 A new way to send updates is a new front end, a new device is a new `Product`. Neither can go around the
 signature, because only `SlotManager.apply()` writes to a slot.
@@ -141,7 +147,7 @@ expected one and does not parse it, which is where such code usually fails.
 | Phase | FPGA design of | Also needs |
 |---|---|---|
 | 08, 08b, 09 | 06, 06b, 07 | |
-| 10, 11, 16, 17 | 05 | |
+| 10, 11, 16, 17, 19 | 05 | |
 | 12 | 05 | an SD card of 10, 11, 16 or 17 in the board |
 | 13 | 05 | the image files of 10 |
 | 14, 15 | 05, its own | an SD card of 10, 11, 16 or 17 in the board |

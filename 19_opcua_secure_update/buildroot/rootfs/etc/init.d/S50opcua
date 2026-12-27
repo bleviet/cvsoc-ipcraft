@@ -1,0 +1,11 @@
+#!/bin/sh
+# The update service, which starts the OPC UA server of the active slot. A board that does not
+# know yet whom it may trust does not open a port: `make provision` on the PC.
+NAME=opcua_update
+COMMAND="python3 /opt/opcua/service/opcua_update.py serve"
+
+if [ "$1" = start ] && [ ! -f /etc/opcua/own/server.crt.der ]; then
+    echo "OPC UA server: not started, the board is not set up (make provision)"
+    exit 0
+fi
+. /usr/lib/service.sh

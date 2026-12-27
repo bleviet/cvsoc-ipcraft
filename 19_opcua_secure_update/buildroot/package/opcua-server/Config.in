@@ -1,0 +1,5 @@
+config BR2_PACKAGE_OPCUA_SERVER
+	bool "opcua-server"
+	help
+	  Version 1.0.0 of the OPC UA server that 19_opcua_secure_update updates,
+	  with a newer open62541 and Mbed TLS than the packages of Buildroot.
