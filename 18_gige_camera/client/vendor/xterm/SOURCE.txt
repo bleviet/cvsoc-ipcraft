@@ -1,0 +1,11 @@
+xterm.js: the terminal of the serial console in the viewer
+
+Unchanged from the npm packages, so that the viewer works without the internet and
+without a build step. License: MIT, see LICENSE and LICENSE-addon-fit.
+
+@xterm/xterm 6.0.0       xterm.js, xterm.css
+  SHA-256 of the package 908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6
+@xterm/addon-fit 0.11.0  addon-fit.js
+  SHA-256 of the package 26003b4517a132b64e4ff228fd88a5fda3fff5e606c76093f6dcff772e9ecec0
+
+To update: npm pack <package>, and copy the files from its folders lib/ and css/.

@@ -163,6 +163,27 @@ description, and every GigE Vision client can read it from the camera.
 
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
 
+### Serial console
+
+The connector button (or the key U) opens the serial console of the board under the picture, so no PuTTY is needed. Connect the
+UART socket of the board (J4, Mini-USB) to the PC. The viewer takes the first port with a chip of FTDI, as the board has one, at
+115200 baud. Another one can be chosen in the panel, or with `VIEWER_ARGS="--serial COM5"`.
+
+- **A board that does not answer:** `make viewer BOARD=…` starts anyway and goes on trying. The console shows what U-Boot and Linux
+  write, and the picture comes by itself when the camera is ready.
+- **The start of the board stays visible:** the viewer keeps the last 256 KB, also while the panel is closed or the page is loaded
+  again. **Save log** writes them into a text file.
+- **Keys:** everything goes to the board, also Ctrl+C. With a selection Ctrl+C copies, and Ctrl+V pastes. F6 leaves the terminal, then
+  the keys of the viewer work again. The browser keeps a few for itself, for example Ctrl+W, which closes the page.
+- **Long lines or `vi` look wrong:** a serial line does not tell the board how large the window is. Type `resize` there.
+- **"In use by another program":** a port belongs to one program at a time. Close PuTTY, then press **Connect**. The other way round,
+  **Disconnect** gives the port to other programs.
+
+The console has three layers: [`serial_port.py`](client/serial_port.py) opens the port on Windows or Linux,
+[`console.py`](client/console.py) keeps it open and remembers the output, and the page draws it with
+[xterm.js](client/vendor/xterm/SOURCE.txt). As with every serial console, whoever can use it can log in on the board. Therefore the
+viewer answers only this PC, and refuses requests from other web pages.
+
 ### Updates
 
 `load-fpga`, `load-driver` and `run-camd` are for development. For a camera that is in use there is one signed package with

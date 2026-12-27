@@ -11,6 +11,9 @@ The script receives the GVSP stream and serves the latest raw frame to the
 page (viewer.html) on 127.0.0.1; the page demosaics and draws it. The settings
 of the camera are on the page too, and the commands that they send.
 
+The page also has the serial console of the board (console.py). It works without
+the camera: a board that does not start is seen there.
+
 The PC must have an address in the camera's subnet. Stop with Ctrl+C.
 """
 
@@ -24,14 +27,22 @@ import struct
 import sys
 import threading
 import time
+import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import console
 import firmware
 import genicam
 import gev
 
-PAGE = pathlib.Path(__file__).resolve().parent / "viewer.html"
+HERE = pathlib.Path(__file__).resolve().parent
+FILES = {                                  # all that the page can load
+    "/": (HERE / "viewer.html", "text/html; charset=utf-8"),
+    "/xterm.js": (HERE / "vendor/xterm/xterm.js", "text/javascript; charset=utf-8"),
+    "/xterm.css": (HERE / "vendor/xterm/xterm.css", "text/css; charset=utf-8"),
+    "/addon-fit.js": (HERE / "vendor/xterm/addon-fit.js", "text/javascript; charset=utf-8"),
+}
 GVSP_OVERHEAD = 36          # IP + UDP + GVSP headers, counted in SCPS
 WIDTH_INC, WIDTH_MIN, HEIGHT_INC, HEIGHT_MIN = 8, 64, 2, 2   # camera.h
 CONFIG_KEYS = ("width", "height", "offset_x", "offset_y", "pixel_format", "test_pattern",
@@ -51,6 +62,8 @@ CONTROLS = {
 CONTROL_INFO = dict(exposure_max_us="EXPOSURE_TIME_MAX", focus="FOCUS_MEASURE",
                     pixel_clock_hz="SENSOR_PIXEL_CLOCK")
 LOG_LENGTH = 200
+CONSOLE_WAIT = 10           # seconds that a request waits for output of the console
+SEARCH_PAUSE = 2.0          # seconds between two tries to reach the camera
 
 
 def as_float(bits):
@@ -102,7 +115,7 @@ class Camera:
         self.lock = threading.RLock()          # GVCP exchanges and configuration
         self.gvcp = LoggedGvcp(host, port)
         self.updater = firmware.Updater(self.gvcp, self.lock)
-        self.info = self.gvcp.discover()
+        self.info = {}
         probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         probe.connect((host, port))
         self.local_ip = probe.getsockname()[0]
@@ -129,9 +142,15 @@ class Camera:
         self.stream_started = 0.0
         self.closing = False
 
-        self.take_control()
-        self.gvcp.write_reg(gev.REG["ACQ_STOP"], 1)     # a previous client's stream
-        self.read_config()
+        try:
+            self.info = self.gvcp.discover()
+            self.take_control()
+            self.gvcp.write_reg(gev.REG["ACQ_STOP"], 1)     # a previous client's stream
+            self.read_config()
+        except (OSError, gev.GevError):
+            self.gvcp.close()                  # the next try has its own
+            self.rx.close()
+            raise
         threading.Thread(target=self.receive, daemon=True).start()
         threading.Thread(target=self.heartbeat, daemon=True).start()
 
@@ -414,8 +433,53 @@ class Camera:
                                packet_size=self.chunk + GVSP_OVERHEAD, **self.device))
 
 
+class NoCamera(Exception):
+    """The first line is for the page, the rest for the terminal."""
+
+
+class CameraLink:
+    """The camera, once it answers. The page is there before, above all for the console."""
+
+    def __init__(self, connect):
+        """`connect` returns the camera or raises NoCamera."""
+        self._connect = connect
+        self._closed = threading.Event()
+        self.camera = None
+        self.problem = ""
+
+    def connect(self):
+        try:
+            self.camera = self._connect()
+        except NoCamera as e:
+            self.problem = str(e).partition("\n")[0]
+            raise
+
+    def keep_trying(self):
+        def search():
+            while not self._closed.wait(SEARCH_PAUSE):
+                try:
+                    self.connect()
+                except NoCamera:
+                    continue
+                if self._closed.is_set():
+                    self.camera.close()
+                return
+        threading.Thread(target=search, daemon=True).start()
+
+    def state(self):
+        if self.camera:
+            return self.camera.state()
+        return dict(camera=None, online=False, streaming=False, hint=self.problem)
+
+    def close(self):
+        self._closed.set()
+        if self.camera:
+            self.camera.close()
+
+
 class Handler(BaseHTTPRequestHandler):
-    cam = None                                 # set by main()
+    link = None                                # these two are set by main()
+    console = None
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *args):
@@ -446,74 +510,124 @@ class Handler(BaseHTTPRequestHandler):
         self.reply_json(dict(error="forbidden"), 403)
         return False
 
+    def state(self, **more):
+        return dict(self.link.state(), console=self.console.state(), **more)
+
+    def camera(self):
+        if not self.link.camera:
+            raise TimeoutError("no camera yet")
+        return self.link.camera
+
     def do_GET(self):
         if not self.local_request():
             return
         path, _, query = self.path.partition("?")
-        if path == "/":
-            self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
-        elif path == "/api/state":
-            self.reply_json(self.cam.state())
-        elif path == "/api/commands":
-            self.reply_json(list(self.cam.gvcp.log))
-        elif path == "/api/firmware":
-            self.reply_json(self.cam.updater.state())
-        elif path == "/api/registers":
-            try:
-                self.reply_json(self.cam.registers())
-            except (gev.GevError, OSError):            # a timeout is an OSError, too
-                self.reply_json(dict(error="the camera does not answer"), 504)
-        elif path == "/frame":
-            try:
-                after = int(dict(q.split("=", 1) for q in query.split("&") if "=" in q)
-                            .get("after", 0))
-            except ValueError:
-                after = 0
-            frame = self.cam.next_frame(after)
-            if frame is None:
-                self.reply(204)
-                return
-            seq, h, data = frame
-            self.reply(200, data, "application/octet-stream", (
-                ("X-Seq", seq), ("X-Block", h["block"]), ("X-Width", h["width"]),
-                ("X-Height", h["height"]), ("X-Pixel-Format", h["pixel_format"]),
-                ("X-Complete", int(h["complete"]))))
-        else:
-            self.reply_json(dict(error="not found"), 404)
+        try:
+            if path in FILES:
+                file, ctype = FILES[path]
+                self.reply(200, file.read_bytes(), ctype)
+            elif path == "/api/state":
+                self.reply_json(self.state())
+            elif path == "/api/console":
+                self.get_console(query)
+            elif path == "/api/commands":
+                self.reply_json(list(self.camera().gvcp.log))
+            elif path == "/api/firmware":
+                self.reply_json(self.camera().updater.state())
+            elif path == "/api/registers":
+                self.reply_json(self.camera().registers())
+            elif path == "/frame":
+                self.get_frame(query)
+            else:
+                self.reply_json(dict(error="not found"), 404)
+        except ConnectionError:                        # the page was closed
+            self.close_connection = True
+        except (gev.GevError, OSError):                # a timeout is an OSError, too
+            self.reply_json(dict(error="the camera does not answer"), 504)
+
+    @staticmethod
+    def number(query, name):
+        try:
+            return int(dict(urllib.parse.parse_qsl(query)).get(name, 0))
+        except ValueError:
+            return 0
+
+    def get_frame(self, query):
+        if not self.link.camera:
+            time.sleep(1.0)                            # the page asks again at once
+            self.reply(204)
+            return
+        frame = self.link.camera.next_frame(self.number(query, "after"))
+        if frame is None:
+            self.reply(204)
+            return
+        seq, h, data = frame
+        self.reply(200, data, "application/octet-stream", (
+            ("X-Seq", seq), ("X-Block", h["block"]), ("X-Width", h["width"]),
+            ("X-Height", h["height"]), ("X-Pixel-Format", h["pixel_format"]),
+            ("X-Complete", int(h["complete"]))))
+
+    def get_console(self, query):
+        """What the board has written from byte `after` on. Waits up to `wait` seconds for it."""
+        start, data = self.console.read(self.number(query, "after"),
+                                        max(0, min(self.number(query, "wait"), CONSOLE_WAIT)))
+        self.reply(200, data, "application/octet-stream", (("X-Start", start),))
 
     def do_POST(self):
         if not self.local_request():
             return
-        cam = self.cam
         if self.path.startswith("/api/firmware/"):
             return self.post_firmware(self.path.rpartition("/")[2])
+        if self.path.startswith("/api/console/"):
+            return self.post_console(self.path.rpartition("/")[2])
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
             if self.path == "/api/start":
-                cam.start()
+                self.camera().start()
             elif self.path == "/api/stop":
-                cam.stop()
+                self.camera().stop()
             elif self.path == "/api/config":
-                cam.configure(body)
+                self.camera().configure(body)
             elif self.path == "/api/controls":
-                cam.set_controls(body)
+                self.camera().set_controls(body)
             else:
                 self.reply_json(dict(error="not found"), 404)
                 return
-            self.reply_json(cam.state())
+            self.reply_json(self.state())
         except gev.GevError as e:
             names = {gev.INVALID_PARAMETER: "the camera rejected a value",
                      gev.WRITE_PROTECT: "the automatic sets this value",
                      gev.BUSY: "the camera is busy", gev.ACCESS_DENIED: "access denied"}
-            self.reply_json(dict(cam.state(), error=names.get(e.status, str(e))), 400)
+            self.reply_json(self.state(error=names.get(e.status, str(e))), 400)
         except (TimeoutError, OSError):
-            self.reply_json(dict(cam.state(), error="the camera does not answer"), 504)
+            self.reply_json(self.state(error="the camera does not answer"), 504)
         except (ValueError, TypeError, AttributeError) as e:
-            self.reply_json(dict(cam.state(), error=f"bad request: {e}"), 400)
+            self.reply_json(self.state(error=f"bad request: {e}"), 400)
 
+    def post_console(self, action):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 <= size <= console.INPUT_MAX:
+                self.close_connection = True
+                raise console.ConsoleError("Too much text at once.")
+            body = self.rfile.read(size)
+            if action == "input":              # the bytes as they are
+                self.console.write(body)
+            elif action == "open":
+                self.console.open(str(json.loads(body or "{}").get("port") or ""))
+            elif action == "close":
+                self.console.close()
+            else:
+                return self.reply_json(dict(error="not found"), 404)
+            self.reply_json(self.console.state())
+        except (console.ConsoleError, ValueError, AttributeError) as e:
+            self.reply_json(dict(self.console.state(), error=str(e)), 400)
 
     def post_firmware(self, action):
-        updater = self.cam.updater
+        if not self.link.camera:
+            self.close_connection = True       # the package stays unread
+            return self.reply_json(dict(error="the camera does not answer"), 504)
+        updater = self.link.camera.updater
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 <= size <= firmware.MAX_PACKAGE:
@@ -537,19 +651,53 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
 
 
+def is_this_pc(host):
+    return host == "localhost" or host.startswith("127.")
+
+
 def find_camera(port):
     cams = gev.discover_all(port)
     if not cams:
         ips = ", ".join(gev.local_ips()) or "none"
-        sys.exit("No camera found.\n"
-                 f"  Addresses of this PC: {ips}\n"
-                 "  The PC needs an address in the camera's subnet (for a board at\n"
-                 "  192.168.10.2, set the network adapter to 192.168.10.1, mask\n"
-                 "  255.255.255.0), and camd must run on the board.\n"
-                 "  If the firewall hides the answer, name the camera: --host <ip>")
+        raise NoCamera("No camera found.\n"
+                       f"  Addresses of this PC: {ips}\n"
+                       "  The PC needs an address in the camera's subnet (for a board at\n"
+                       "  192.168.10.2, set the network adapter to 192.168.10.1, mask\n"
+                       "  255.255.255.0), and camd must run on the board.\n"
+                       "  If the firewall hides the answer, name the camera: --host <ip>")
     for cam in cams:
         print(f"Found {cam['manufacturer']} {cam['model']} at {cam['addr']}")
     return cams[0]["addr"]
+
+
+def open_camera(args):
+    """Find the camera, take control of it and start the stream."""
+    host = args.host or find_camera(args.port)
+    try:
+        cam = Camera(host, args.port, args.packet_size)
+    except gev.GevError as e:
+        raise NoCamera(f"{host} is controlled by another application. Close it."
+                       if e.status == gev.ACCESS_DENIED else f"{host} refuses: {e}") from None
+    except OSError:                            # a timeout, or no way to this address
+        raise NoCamera(f"No answer from {host}:{args.port}.\n" + (
+            "  This is the address of this PC, for the simulated camera: start it with `make sim`.\n"
+            "  For a real camera name the board: make viewer BOARD=<address>" if is_this_pc(host) else
+            "  Is camd running, and is this PC in the camera's subnet?")) from None
+    c = cam.config
+    print(f"Camera {cam.info['model']} at {host}: {c['width']}x{c['height']}, "
+          f"{c['fps']:g} fps (max {c['fps_max']:g}); receiving on {cam.local_ip}:{cam.rx.port}")
+    if not args.no_start:
+        try:
+            cam.start()
+        except (OSError, gev.GevError) as e:
+            print(f"The stream does not start: {e}. Try the button on the page.")
+            return cam
+        size = cam.chunk + GVSP_OVERHEAD
+        print(f"Packets of {size} bytes" + (
+            "" if size > gev.PACKET_SIZE or args.packet_size else
+            ". Larger ones do not arrive: for the full frame rate switch on jumbo frames "
+            "(4 KB or more) in the settings of this PC's network adapter"))
+    return cam
 
 
 def main():
@@ -560,51 +708,42 @@ def main():
     p.add_argument("--http-port", type=int, default=8018, help="port of the viewer page")
     p.add_argument("--packet-size", type=int,
                    help="GVSP packet size (default: the largest that arrives here)")
+    p.add_argument("--serial", default="", metavar="PORT",
+                   help="serial port of the console, e.g. COM3 (default: the first one with a chip of FTDI)")
     p.add_argument("--no-browser", action="store_true", help="do not open the page")
     p.add_argument("--no-start", action="store_true", help="do not start the stream")
     args = p.parse_args()
 
-    host = args.host or find_camera(args.port)
-    try:
-        cam = Camera(host, args.port, args.packet_size)
-    except TimeoutError:
-        sys.exit(f"No answer from {host}:{args.port}. Is camd running, and is this PC "
-                 "in the camera's subnet?")
-    except gev.GevError as e:
-        if e.status != gev.ACCESS_DENIED:
-            raise
-        sys.exit(f"{host} is controlled by another application. Close it and try again.")
-
-    Handler.cam = cam
+    link = CameraLink(lambda: open_camera(args))
+    serial_console = console.Console(args.serial)
+    Handler.link, Handler.console = link, serial_console
     try:
         server = Server(("127.0.0.1", args.http_port), Handler)
     except OSError as e:
-        cam.close()
         sys.exit(f"Cannot serve on port {args.http_port} ({e}). Is another viewer running? "
                  "Stop it, or try --http-port.")
     server.daemon_threads = True
-    url = f"http://127.0.0.1:{args.http_port}/"
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    c = cam.config
-    print(f"Camera {cam.info['model']} at {host}: {c['width']}x{c['height']}, "
-          f"{c['fps']:g} fps (max {c['fps_max']:g}); receiving on {cam.local_ip}:{cam.rx.port}")
-    print(f"Viewer: {url}   (Ctrl+C to stop)")
     try:
-        if not args.no_start:
-            cam.start()
-            size = cam.chunk + GVSP_OVERHEAD
-            print(f"Packets of {size} bytes" + (
-                "" if size > gev.PACKET_SIZE or args.packet_size else
-                ". Larger ones do not arrive: for the full frame rate switch on jumbo frames "
-                "(4 KB or more) in the settings of this PC's network adapter"))
+        try:
+            link.connect()
+        except NoCamera as e:
+            if args.host and is_this_pc(args.host):
+                sys.exit(str(e))               # the simulation has no console
+            print(f"{e}\nThe viewer goes on trying. Its serial console shows what the board does.")
+            link.keep_trying()
+        url = f"http://127.0.0.1:{args.http_port}/"
+        print(f"Viewer: {url}   (Ctrl+C to stop)")
         if not args.no_browser:
             webbrowser.open(url)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        cam.close()
-        print("\nStream stopped, camera released.")
+        serial_console.close()
+        if link.camera:
+            print("\nStream stopped, camera released.")
+        link.close()
 
 
 if __name__ == "__main__":

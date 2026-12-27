@@ -60,6 +60,7 @@ app-cross:
 test: host test-update-library
 	$(MAKE) -C software/camd OUT=$(CURDIR)/build/host check
 	python3 client/test_camd.py
+	python3 client/test_console.py
 	python3 software/update/test_camera_update.py
 	python3 client/test_spike.py
 

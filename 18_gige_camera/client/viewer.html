@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="/xterm.css">
 <style>
   /* bahonavi tokens: dark first, light as an override. */
   :root {
@@ -41,7 +42,7 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+    display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto;
     overflow: hidden;
     color: var(--text); font: 14px/1.6 var(--body);
     background:
@@ -127,7 +128,7 @@
                                      box-shadow: inset 0 0 0 1px var(--accent); }
 
   /* ── The rail of controls: four tabs, each fits the window (a very low one scrolls) */
-  aside { grid-row: 2 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  aside { grid-row: 2 / 6; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
           background: color-mix(in srgb, var(--bg-card) 86%, transparent); border-right: 1px solid var(--line); }
   body.rail-closed aside { border-right: 0; visibility: hidden; }
   aside > * { width: var(--rail); }
@@ -197,10 +198,23 @@
   .cmd code span { white-space: nowrap; }                /* lines break between words only */
   .cmd button { padding: 4px 10px; font-size: 12.5px; }
 
+  /* The serial console of the board: under the image, closed at first */
+  #serial { grid-column: 2; grid-row: 4; display: flex; flex-direction: column; min-width: 0; height: var(--serial-height, 320px);
+            max-height: 70vh; border-top: 1px solid var(--line); background: var(--bg-card); }
+  #serial[hidden] { display: none; }
+  #serialSize { flex: none; height: 9px; margin-top: -4px; cursor: ns-resize; touch-action: none; }
+  .serialTop { flex: none; display: flex; align-items: center; gap: 10px; padding: 2px 18px 8px; }
+  .serialTop h2 { flex: none; margin: 0; font: 500 12.5px var(--body); }
+  #serialState { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+  #serialState.bad { color: var(--warn); }
+  .serialTop button { flex: none; padding: 4px 12px; font-size: 12.5px; }
+  .serialTop select { flex: none; width: auto; max-width: 180px; padding: 4px 8px; font-size: 12.5px; }
+  #terminal { flex: 1; min-width: 0; min-height: 0; margin: 0 6px 8px 18px; overflow: auto hidden; }
+
   /* The registers of the FPGA cores: right of the image, closed at first */
   body.registers-open { grid-template-columns: var(--rail) minmax(0, 1fr) 400px; }
   body.registers-open.rail-closed { grid-template-columns: 0 minmax(0, 1fr) 400px; }
-  #registers { grid-column: 3; grid-row: 2 / 5; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  #registers { grid-column: 3; grid-row: 2 / 6; display: flex; flex-direction: column; min-width: 0; min-height: 0;
                border-left: 1px solid var(--line); background: var(--bg-card); }
   #registers[hidden] { display: none; }
   .regTop { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
@@ -275,7 +289,7 @@
           font-size: 12px; line-height: 2.1; }
 
   /* ── Stream figures: one line under the image */
-  #strip { grid-column: 2; grid-row: 4; display: flex; align-items: center; gap: 22px; min-width: 0;
+  #strip { grid-column: 2; grid-row: 5; display: flex; align-items: center; gap: 22px; min-width: 0;
            padding: 8px 18px; border-top: 1px solid var(--line); background: var(--nav-bg);
            backdrop-filter: blur(14px); white-space: nowrap; overflow: hidden; }
   .rate { display: flex; align-items: baseline; gap: 8px; flex: none; }
@@ -359,8 +373,9 @@
   .radar::after { animation-delay: 1.2s; }
   .radar b { width: 10px; height: 10px; border-radius: 50%; background: var(--grad); }
   body:not([data-status="wait"]) .radar::before, body:not([data-status="wait"]) .radar::after { animation: none; }
-  #emptyTitle { font: 700 1.3rem/1.12 var(--display); letter-spacing: -0.03em; }
-  #emptyHint { color: var(--muted); max-width: 34ch; }
+  /* On the black frame, also in the light theme */
+  #emptyTitle { font: 700 1.3rem/1.12 var(--display); letter-spacing: -0.03em; color: #d4deee; }
+  #emptyHint { color: #8fa3bb; max-width: 34ch; }
 
   body.busy .frame { opacity: .55; transition: opacity .2s; }
 
@@ -383,14 +398,15 @@
     #regionMap { --map: 64px; } #applied { padding: 7px 16px; }
   }
   @media (max-width: 860px) {
-    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; --rail: 100vw; }
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; --rail: 100vw; }
     header { grid-column: 1; }
     main { grid-row: 2; }
     #commands { grid-column: 1; grid-template-columns: minmax(0, 1fr); } #commands .cmdCol + .cmdCol { display: none; }
-    #strip { grid-column: 1; grid-row: 4; }
+    #serial { grid-column: 1; max-height: 34vh; } .serialTop { flex-wrap: wrap; }
+    #strip { grid-column: 1; grid-row: 5; }
     body.registers-open, body.registers-open.rail-closed { grid-template-columns: minmax(0, 1fr); }
     #registers { grid-column: 1; grid-row: 2; z-index: 2; }
-    aside { grid-row: 5; border-right: 0; border-top: 1px solid var(--line); }
+    aside { grid-row: 6; border-right: 0; border-top: 1px solid var(--line); }
     body.rail-closed { grid-template-columns: minmax(0, 1fr); }
     body.rail-closed aside { display: none; }
     header .where, .eyebrow { display: none; }
@@ -619,7 +635,7 @@
         <input id="brightness" type="range" min="-1" max="3" step="0.1" value="0">
       </div>
       <label class="switch"><span>Display curve (sRGB)</span><input id="curve" type="checkbox" checked></label>
-      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>T</kbd> commands · <kbd>R</kbd> registers · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
+      <p class="keys"><kbd>Space</kbd> start or stop · <kbd>F</kbd> fit or 1:1 · <kbd>M</kbd> mirror<br><kbd>H</kbd> histogram · <kbd>T</kbd> commands · <kbd>R</kbd> registers · <kbd>U</kbd> serial console · <kbd>S</kbd> save · <kbd>C</kbd> hide the controls</p>
     </div>
   </div>
 
@@ -653,6 +669,9 @@
       <button id="commandsBtn" class="icon" aria-pressed="false" aria-controls="commands" aria-label="Commands behind the settings (T)" title="Commands behind the settings (T)">
         <svg viewBox="0 0 24 24"><path d="M4.5 7 9.5 12l-5 5M12.5 17.5h7"/></svg>
       </button>
+      <button id="serialBtn" class="icon" aria-pressed="false" aria-controls="serial" aria-label="Serial console of the board (U)" title="Serial console of the board (U)">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14a1.8 1.8 0 0 1 1.7 2.3l-1.7 6A2.3 2.3 0 0 1 16.8 17H7.2A2.3 2.3 0 0 1 5 15.3l-1.7-6A1.8 1.8 0 0 1 5 7zM8 10.5h.01M12 10.5h.01M16 10.5h.01M10 13.5h.01M14 13.5h.01"/></svg>
+      </button>
       <button id="registersBtn" class="icon" aria-pressed="false" aria-controls="registers" aria-label="Registers of the FPGA (R)" title="Registers of the FPGA (R)">
         <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/></svg>
       </button>
@@ -677,6 +696,18 @@
     <h2>The same as start values of the camera program</h2>
     <div class="cmd"><code id="cmdStart"></code><button type="button" data-copy="cmdStart">Copy</button></div>
   </div>
+</section>
+
+<section id="serial" aria-label="Serial console of the board" hidden>
+  <div id="serialSize" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the console" title="Drag to change the height"></div>
+  <div class="serialTop">
+    <h2>Serial console</h2>
+    <span id="serialState" role="status"></span>
+    <button type="button" id="serialSave" title="All that has arrived since the viewer runs, up to 256 KB">Save log</button>
+    <select id="serialPort" aria-label="Serial port"></select>
+    <button type="button" id="serialConnect">Connect</button>
+  </div>
+  <div id="terminal"></div>
 </section>
 
 <dialog id="firmware" aria-labelledby="fwTitle">
@@ -735,6 +766,8 @@
   </dl>
 </footer>
 
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -1139,7 +1172,18 @@ function sparkline(top) {
   $("sparkTop").setAttribute("y2", y(top));
 }
 
+function showNoCamera(s) {
+  state = null;
+  formLoaded = false;                    // it may be another camera that comes
+  setStatus("bad", "No camera yet");
+  $("emptyTitle").textContent = "No camera yet";
+  $("emptyHint").textContent = "The viewer goes on trying. The serial console (U) shows what the board does.";
+  $("message").textContent = s.hint;
+}
+
 function show(s) {
+  showSerial(s.console);
+  if (!s.camera) { showNoCamera(s); return; }
   state = s;
   showUpdate(s.firmware);
   const updating = firmware.running;
@@ -1157,7 +1201,7 @@ function show(s) {
                                : s.firmware.phase === "sending" ? `Updating ${s.firmware.percent} %` : "Updating";
   $("emptyTitle").textContent = updating ? "The camera restarts with its new version" : !s.online ? "Camera not answering"
                               : s.streaming ? "Waiting for the first frame" : "Stream stopped";
-  $("emptyHint").textContent = updating ? "The picture comes back by itself." : !s.online ? "Check the cable and that camd is running on the board."
+  $("emptyHint").textContent = updating ? "The picture comes back by itself." : !s.online ? "Check the cable and that camd is running on the board. The serial console (U) shows what the board does."
                              : s.streaming ? "Frames appear here as soon as they arrive."
                              : "Press Start, or the space bar.";
   $("startStop").textContent = s.streaming ? "Stop stream" : "Start stream";
@@ -1429,7 +1473,11 @@ async function showCommands() {
   commandText("cmdStart", !c ? "–" : `make run-camd BOARD=${host}` +
     (c.pixel_clock_hz ? ` PIXCLK_MHZ=${Math.round(c.pixel_clock_hz / 1e6)}` : "") + ` CAMD_ARGS="${options.join(" ")}"`);
   let log;
-  try { log = await (await fetch("/api/commands")).json(); } catch (e) { return; }
+  try {
+    const answer = await fetch("/api/commands");
+    if (!answer.ok) return;
+    log = await answer.json();
+  } catch (e) { return; }
   const newest = log.length ? log[log.length - 1].n : 0;
   if (newest === commands.last) return;
   commands.last = newest;
@@ -1452,6 +1500,175 @@ function toggleCommands(on) {
   if (on) showCommands().then(() => { $("cmdLog").scrollTop = $("cmdLog").scrollHeight; });
 }
 $("commandsBtn").onclick = () => toggleCommands(!commands.on);
+
+// ── The serial console of the board. viewer.py has the port and keeps what has arrived, so a
+// page that is loaded again shows the start of the board, too.
+const serial = {on: localStorage.getItem("serial") === "1", state: "closed", term: null, fit: null,
+                old: false,              // what is being written was there before this page
+                typed: "", sending: false, error: ""};
+const SERIAL_LOWEST = 140;
+
+function serialColors() {
+  if (!serial.term) return;
+  const color = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  serial.term.options.theme = {background: color("--bg-card"), foreground: color("--text"), cursor: color("--accent"),
+                               cursorAccent: color("--bg-card"), selectionBackground: "#4facfe55"};
+}
+function fitSerial() {
+  const size = serial.fit.proposeDimensions();         // none while the panel is closed
+  if (size && size.rows) serial.term.resize(Math.max(80, size.cols), size.rows);
+}
+function openTerminal() {
+  serial.term = new Terminal({fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace', fontSize: 13,
+                              scrollback: 10000, minimumContrastRatio: 4.5});
+  serial.fit = new FitAddon.FitAddon();
+  serial.term.loadAddon(serial.fit);
+  serialColors();
+  serial.term.open($("terminal"));
+  // The program on the board may have asked for the position of the cursor. The terminal answers
+  // each time it shows that question, and an answer to an old one would be typed into the shell.
+  serial.term.onData(text => { if (!serial.old) typeSerial(text); });
+  serial.term.attachCustomKeyEventHandler(e => {
+    const key = e.key.toLowerCase();
+    if (e.key === "F6") {                              // Tab belongs to the shell
+      if (e.type === "keydown") $("serialBtn").focus();
+    } else if (e.ctrlKey && !e.altKey && key === "c" && serial.term.hasSelection()) {
+      if (e.type === "keydown") {
+        navigator.clipboard.writeText(serial.term.getSelection());
+        serial.term.clearSelection();
+      }
+    } else if (e.ctrlKey && !e.altKey && key === "v") {
+      return false;                                    // the browser pastes
+    } else {
+      return true;
+    }
+    e.preventDefault();
+    return false;
+  });
+  new ResizeObserver(fitSerial).observe($("terminal"));
+  readSerial();
+}
+async function readSerial() {
+  let next = 0, first = true;
+  for (;;) {
+    let start, data;
+    try {
+      const r = await fetch(`/api/console?after=${next}&wait=${first ? 0 : 10}`);
+      if (!r.ok) throw new Error(r.status);
+      start = Number(r.headers.get("X-Start"));
+      data = new Uint8Array(await r.arrayBuffer());
+    } catch (e) {                                      // viewer.py is away: poll() says so
+      await sleep(1000);
+      continue;
+    }
+    const jump = start !== next;                       // viewer.py was restarted, or too much came
+    if (jump) serial.term.reset();
+    serial.old = first || jump;
+    if (data.length) await new Promise(done => serial.term.write(data, done));
+    serial.old = first = false;
+    next = start + data.length;
+  }
+}
+
+async function askSerial(action, body) {
+  let c;
+  try {
+    c = await (await fetch(`/api/console/${action}`, {method: "POST", body})).json();
+  } catch (e) {
+    return;                                            // poll() says so
+  }
+  serial.error = c.state === "closed" ? c.error : "";
+  showSerial(c);
+}
+async function typeSerial(text) {
+  if (serial.state !== "open") return;
+  serial.typed += text;
+  if (serial.sending) return;                          // the order stays: one request at a time
+  serial.sending = true;
+  while (serial.typed) {
+    const bytes = new TextEncoder().encode(serial.typed);
+    serial.typed = "";
+    for (let i = 0; i < bytes.length; i += 16384) await askSerial("input", bytes.subarray(i, i + 16384));
+  }
+  serial.sending = false;
+}
+function showSerial(c) {
+  serial.state = c.state;
+  const used = c.state !== "closed", text = c.state === "open" ? `${c.port}, ${c.baud} baud`
+             : c.state === "lost" ? `${c.port} is away. It is connected again when it is back.`
+             : serial.error || (c.ports.length ? "Not connected" : "No serial port found. Connect the UART socket of the board (J4) to this PC with a USB cable.");
+  if ($("serialState").textContent !== text) $("serialState").textContent = text;
+  $("serialState").classList.toggle("bad", c.state === "lost" || (!used && text !== "Not connected"));
+  $("serialConnect").textContent = used ? "Disconnect" : "Connect";
+  $("serialConnect").disabled = !used && !c.ports.length;
+  const select = $("serialPort"), ports = used && !c.ports.includes(c.port) ? [c.port, ...c.ports] : c.ports;
+  if ([...select.options].map(o => o.value).join("\n") !== ports.join("\n")) {
+    const chosen = select.value;
+    select.replaceChildren(...ports.map(name => new Option(name)));
+    if (ports.includes(chosen)) select.value = chosen;
+  }
+  if (used) select.value = c.port;
+  select.disabled = used;
+  select.hidden = !ports.length;
+}
+function connectSerial() {
+  localStorage.setItem("serialConnected", "1");
+  return askSerial("open", JSON.stringify({port: $("serialPort").value}));
+}
+$("serialConnect").onclick = async () => {
+  if (serial.state === "closed") {
+    await connectSerial();
+    if (serial.state === "open") serial.term.focus();
+  } else {
+    localStorage.setItem("serialConnected", "0");      // another program may want the port
+    await askSerial("close");
+  }
+};
+$("serialSave").onclick = async () => {
+  const text = await (await fetch("/api/console?after=0&wait=0")).text();
+  const link = document.createElement("a");
+  // Plain text: without the colors and movements of the cursor
+  link.href = URL.createObjectURL(new Blob([text.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[ -\/]*[0-~]|\r/g, "")], {type: "text/plain"}));
+  link.download = `console-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+function serialHeight(px) {
+  const highest = Math.max(SERIAL_LOWEST, Math.round(innerHeight * 0.7));
+  const height = Math.max(SERIAL_LOWEST, Math.min(highest, Math.round(px) || 320));
+  $("serial").style.setProperty("--serial-height", `${height}px`);
+  const edge = $("serialSize");
+  edge.ariaValueMin = SERIAL_LOWEST; edge.ariaValueMax = highest; edge.ariaValueNow = height;
+  localStorage.setItem("serialHeight", height);
+}
+$("serialSize").onpointerdown = e => {
+  e.preventDefault();
+  const edge = $("serialSize"), bottom = $("serial").getBoundingClientRect().bottom;
+  edge.setPointerCapture(e.pointerId);
+  edge.onpointermove = move => serialHeight(bottom - move.clientY);
+  edge.onlostpointercapture = () => { edge.onpointermove = null; };
+};
+$("serialSize").onkeydown = e => {
+  const step = {ArrowUp: 20, ArrowDown: -20}[e.key];
+  if (!step) return;
+  e.preventDefault();
+  serialHeight($("serial").offsetHeight + step);
+};
+
+// Opening the panel connects. After "Disconnect" a page that is loaded again leaves the port alone.
+async function toggleSerial(on, byUser) {
+  serial.on = on;
+  localStorage.setItem("serial", on ? "1" : "0");
+  $("serial").hidden = !on;
+  $("serialBtn").setAttribute("aria-pressed", on);
+  if (!on) return;
+  if (!serial.term) openTerminal();
+  if (byUser) serial.term.focus();
+  if (byUser || localStorage.getItem("serialConnected") !== "0") await connectSerial();
+}
+$("serialBtn").onclick = () => toggleSerial(!serial.on, true);
+serialHeight(Number(localStorage.getItem("serialHeight")));
 
 // ── The registers of the FPGA cores, as the description of the camera lists them
 const registers = {on: localStorage.getItem("registers") === "1", busy: false, shape: "", shown: new Map()};
@@ -1718,6 +1935,7 @@ function theme(name) {
   document.documentElement.dataset.theme = name;
   $("themeBtn").setAttribute("aria-pressed", name === "light");
   localStorage.setItem("theme", name);
+  serialColors();
 }
 $("themeBtn").onclick = () => theme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 theme(localStorage.getItem("theme") === "light" ? "light" : "dark");
@@ -1897,12 +2115,12 @@ function histogram() {
 }
 $("histoBtn").onclick = () => { histo.on = !histo.on; localStorage.setItem("histo", histo.on ? "1" : "0"); histogram(); layout(); };
 
-// ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, R the registers, C hides the controls.
+// ── Keys: space starts and stops, F fits, M mirrors, S saves, T shows the commands, R the registers, U the serial console, C hides the controls.
 document.addEventListener("keydown", e => {
   if ($("firmware").open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea, button")) return;
   const key = e.key.toLowerCase();
   const button = key === " " ? "startStop" : key === "f" ? "fitBtn" : key === "m" ? "mirrorBtn"
-               : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "r" ? "registersBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
+               : key === "h" ? "histoBtn" : key === "t" ? "commandsBtn" : key === "r" ? "registersBtn" : key === "u" ? "serialBtn" : key === "s" ? "save" : key === "c" ? "railBtn" : null;
   if (!button) return;
   e.preventDefault();
   $(button).click();
@@ -1924,6 +2142,7 @@ async function poll() {
 syncSegments();
 toggleCommands(commands.on);
 toggleRegisters(registers.on);
+toggleSerial(serial.on, false);
 histogram();
 layout();
 poll();
