@@ -65,6 +65,47 @@ static int converge(double response, struct ae_setting *set, double *mean)
     return 99;
 }
 
+/* Bins with the values from the histogram of the FPGA */
+static void test_metering(void)
+{
+    static struct ae_histogram h;
+    struct ae_stats s = { .mean = 1.0, .clipped = 0.5 };
+    int dark = 0, bright = 0;
+
+    CHECK(ae_bin_start(0) == 0 && ae_bin_start(64) == 256 && ae_bin_start(160) == 1024);
+    CHECK(ae_bin_start(AE_BINS) == 4096);
+    while (ae_bin_start(dark + 1) <= 400)
+        dark++;
+    while (ae_bin_start(bright + 1) <= 3200)
+        bright++;
+
+    /* Average leaves the statistics alone. */
+    ae_meter(AE_METER_AVERAGE, &h, AE_TARGET_DEFAULT, &s);
+    CHECK(s.mean == 1.0 && s.clipped == 0.5);
+
+    /* A bright middle: darker with "center" than with the average */
+    h.image[dark] = 900;
+    h.image[bright] = 100;
+    h.middle[bright] = 100;
+    ae_meter(AE_METER_CENTER, &h, AE_TARGET_DEFAULT, &s);
+    CHECK(s.mean > 145 && s.mean < 180);
+
+    /* Bright parts at 3200 of 4095: the exposure may grow by a quarter at most, although
+     * the mean asks for more. */
+    ae_meter(AE_METER_HIGHLIGHTS, &h, AE_TARGET_DEFAULT, &s);
+    CHECK((AE_TARGET_DEFAULT - AE_BLACK_LEVEL) / (s.mean - AE_BLACK_LEVEL) < 1.28);
+    CHECK((AE_TARGET_DEFAULT - AE_BLACK_LEVEL) / (s.mean - AE_BLACK_LEVEL) > 1.0);
+    /* Saturated parts: down */
+    h.image[bright] = 0;
+    h.image[AE_BINS - 1] = 100;
+    ae_meter(AE_METER_HIGHLIGHTS, &h, AE_TARGET_DEFAULT, &s);
+    CHECK(s.mean > AE_TARGET_DEFAULT);
+    /* Without bright parts it is the mean. */
+    h.image[AE_BINS - 1] = 0;
+    ae_meter(AE_METER_HIGHLIGHTS, &h, AE_TARGET_DEFAULT, &s);
+    CHECK(s.mean > 34 && s.mean < 37);
+}
+
 int main(void)
 {
     struct ae_stats s;
@@ -222,6 +263,8 @@ int main(void)
     steps = converge(0.0, &set, &mean);
     CHECK(steps <= 4);
     CHECK(set.exposure_us == limits.exposure_max_us && set.gain == limits.gain_max);
+
+    test_metering();
 
     if (failures) {
         fprintf(stderr, "test_ae: %d failure(s)\n", failures);

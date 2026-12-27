@@ -667,11 +667,13 @@ one pixel per clock at 96 MHz, on 12-bit linear values until the last step:
 sensor, 12 bit Bayer
   │  columns          subtract the sensor's vertical lines (ColumnCorrection)
   │  black level      subtract 168 (the sensor's black target), clamp at 0
+  │ ◄► sensor_correction   defect pixels, vignetting, white balance zones
   │  white balance    × gain per color, in 1/256 (finer than the sensor's 1/8 steps)
   │  5x5 window       4 line buffers, borders mirrored ──► statistics for AE and AWB
   │  demosaic         Malvar-He-Cutler: bilinear, corrected by the gradient of the known color
   │  color matrix     3x3, signed, in 1/1024 (ColorCorrectionEnable)
   │  binning          average of 1x1, 2x2 or 4x4 RGB pixels (DigitalBinning)
+  │ ◄► image_enhance       sharpness, tone mapping, color table, histograms
   │  gamma            table 12 → 8 bit per channel: sRGB curve or linear (GammaSRGB)
   │  luma             Y = (77 R + 150 G + 29 B) / 256 for Mono8
   ▼
@@ -715,8 +717,9 @@ RGB8 (3 bytes per pixel) or Mono8 ──► 64-bit words ──► async_fifo �
   the board (2026-12-20): `RGB8` and `Mono8` at 1280 × 720 and full
   resolution, digital binning 2 and 4, sensor binning with the pipeline,
   all frames complete, no FIFO overflow.
-- **Cost:** 3,790 ALMs (9 %), 28 DSP blocks, 617 kbit of block RAM for the
-  whole design; the pipeline's clock meets 96 MHz with 2.3 ns to spare.
+- **Cost** (2026-12-20): 3,790 ALMs (9 %), 28 DSP blocks, 617 kbit of block RAM for the
+  whole design; the pipeline's clock meets 96 MHz with 2.3 ns to spare. With all cores of today:
+  9,186 ALMs (22 %), 68 DSP blocks, 348 memory blocks (63 %), 1.5 ns to spare.
 - **Limits:** full-resolution `RGB8` is 15 MB per frame; the board sends
   about 44 MB/s, so it arrives at 2.9 fps instead of 4.7 at a plain receiver (2.0 in
   the viewer, see the table under Binning; frames are
@@ -762,6 +765,61 @@ The filter reads and writes its average at the pace of the sensor: 114 MB/s each
 | `BayerGR8`, 640 x 480 | 60 fps | 60 fps |
 
 (Measured over 4 to 8 s, so 1 % more or less is chance.) The register `FAULTS` stayed 0 in all of them.
+
+### Corrections and look in the FPGA
+
+Two cores add the steps that Altera's white paper WP-01337 has and this pipeline did not have (its warp is left out):
+[`ip/sensor_correction`](../../ip/sensor_correction/docs/sensor_correction_registers.md) before the white balance and
+[`ip/image_enhance`](../../ip/image_enhance/docs/image_enhance_registers.md) after the binning. The reasons for this structure are in
+[ADR-011](adr/ADR-011-corrections-and-look.md).
+
+| Feature | FPGA, for every pixel | camd, once per image |
+|---|---|---|
+| `DefectCorrection` | compares with 8 neighbors of the same color, replaces along the edge | - |
+| `VignettingCorrection` | multiplies with a mesh of factors per color | fits a curve to an image of a white sheet |
+| `Sharpness` | adds the difference to a 5 x 5 mean, less the noise | sets the noise limit for the gain |
+| `ToneMapping` | measures 16 x 12 tiles, multiplies with a mesh | computes the mesh from the tiles |
+| `ColorTable` | 17 x 17 x 17 nodes, tetrahedral interpolation | reads the `.cube` file |
+| `ExposureAutoMetering` | two histograms: image and middle | exposure from them |
+| `BalanceWhiteAutoMethod` | sums the colors of 8 x 6 zones | takes the median of the zones that can be white |
+
+**Simulation.** `tb/correction_model.py` and `tb/enhance_model.py` are NumPy models; the images and statistics of the VHDL are
+the same, bit for bit. The tests of `cam_frame_writer` run with both cores in the path. Switched off, they change nothing.
+
+**On the board** (2026-12-27, 96 MHz, a room by day, numbers from received images):
+
+- Everything on at once costs no speed: `Mono8` 14.0 fps in full resolution, `RGB8` 54.0 fps with sensor binning 4 and 60 fps with
+  skipped rows. `RGB8` in full resolution arrives at 5 fps as before, because the network carries no more. Images from 64 x 2 to
+  2592 x 1944, no image lost, no FIFO overflow.
+- The histogram counts all 1,259,712 pixels of an image. Its mean is 0.2638, that of the received image 0.2632.
+- With a made-up curve for the lens (red and green 1.54, blue 1.21 in the corners) the corners got brighter by 1.53, 1.53 and 1.21.
+  An image of the middle of the sensor got only the factors of the middle.
+- The real lens, measured with a white sheet: the corners need a factor of 1.49 for red, 1.42 for green and 1.43 for blue. Three
+  measurements in a row differed by 0.03 at most.
+- A color table that changes nothing changes nothing that could be measured (edges 0.05 of 3.6). Sending one takes 0.5 to 0.9 s.
+- `Sharpness` 30 makes edges 26 % stronger.
+- `ToneMapping` 50 makes a dark middle of the image about 1.5 times brighter, 100 1.9 times, and leaves bright corners as they are.
+- About 150 to 200 defect pixels at 71 ms exposure and a gain of 4.5.
+
+| Metering, target 70 | Gain | White pixels |
+|---|---|---|
+| Average | 5.5 | 4.7 % |
+| Center | 7.2 | 7.6 % |
+| Highlights | 3.3 | 0.1 % |
+
+With a target of 190 the average turns 43 % of the image white, *Highlights* still nothing.
+
+| White balance | Red | Blue |
+|---|---|---|
+| Neutral pixels | 1.32 | 1.35 |
+| Neutral pixels, from a wrong start (3.0, 0.5) | 1.52 | 1.29 |
+| Zones | 1.45 | 1.29 |
+| Zones, from the same wrong start | 1.44 | 1.29 |
+
+The zones show the colors before the white balance, so the result does not depend on where it starts.
+
+**Found on the way:** with `NoiseReduction` on, the HDMI monitor gets its rows too late (`UNDERFLOWS` of `hdmi_preview`): nearly all of them
+in full resolution, about 4 % with sensor binning 4. Version 0.5.1 has that, too; the new cores do not use the memory.
 
 ### Binning: the full field of view at a higher frame rate
 

@@ -55,16 +55,20 @@
     },
     {
       "id": "core-test",
-      "title": "Simulate both cores",
+      "title": "Simulate the cores",
       "note": "Runs on this computer, no board needed.",
       "dir": "ip",
       "target": "test",
-      "args": {"CORE": "cam_frame_writer hdmi_preview temporal_denoise"},
+      "args": {"CORE": "cam_frame_writer hdmi_preview temporal_denoise sensor_correction image_enhance"},
       "sources": [
         "ip/cam_frame_writer/rtl/*",
         "ip/cam_frame_writer/tb/*.py",
         "ip/temporal_denoise/rtl/*",
         "ip/temporal_denoise/tb/*.py",
+        "ip/sensor_correction/rtl/*",
+        "ip/sensor_correction/tb/*.py",
+        "ip/image_enhance/rtl/*",
+        "ip/image_enhance/tb/*.py",
         "ip/hdmi_preview/rtl/*",
         "ip/hdmi_preview/tb/*.py",
         "ip/testing/*.py"
@@ -89,6 +93,10 @@
         "ip/cam_frame_writer/altera/*_hw.tcl",
         "ip/temporal_denoise/rtl/*.vhd",
         "ip/temporal_denoise/altera/*_hw.tcl",
+        "ip/sensor_correction/rtl/*.vhd",
+        "ip/sensor_correction/altera/*_hw.tcl",
+        "ip/image_enhance/rtl/*.vhd",
+        "ip/image_enhance/altera/*_hw.tcl",
         "ip/hdmi_preview/rtl/*.vhd",
         "ip/hdmi_preview/altera/*_hw.tcl",
         "18_gige_camera/*.tcl",
@@ -145,7 +153,7 @@
       ],
       "note": "Copies it to the RAM of the board and loads it, until the next restart. The SD card stays unchanged.",
       "needs": ["rbf"],
-      "expect": "0x43564334 \\(",
+      "expect": "0x43564335 \\(",
       "expect_missing": "The FPGA did not answer as the camera core."
     },
     {

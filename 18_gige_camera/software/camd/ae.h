@@ -52,6 +52,27 @@ struct ae_setting {
     double exposure_us, gain;
 };
 
+/* What the exposure is judged by */
+enum ae_metering {
+    AE_METER_AVERAGE = 0,               /* the mean of the whole image */
+    AE_METER_CENTER = 1,                /* the middle counts three times as much as the rest */
+    AE_METER_HIGHLIGHTS = 2,            /* the mean, but bright parts must not saturate */
+};
+
+/* How many pixels have which brightness, in the image and in its middle
+ * (ip/image_enhance/rtl/histograms.vhd). 12-bit values without the black level. */
+#define AE_BINS 256
+struct ae_histogram {
+    uint32_t image[AE_BINS], middle[AE_BINS];
+};
+
+/* The first value of a bin; bin AE_BINS: 4096. */
+uint32_t ae_bin_start(int bin);
+/* Put the mean and the clipped part that `how` asks for in *s, for ae_step with the
+ * same target. */
+void ae_meter(enum ae_metering how, const struct ae_histogram *h, double target,
+              struct ae_stats *s);
+
 /* Sample about `max_cells` 2x2 cells on a regular grid of a width x height
  * 8-bit frame (Bayer or mono; even sizes). Reads bytes one at a time, so the
  * frame may be in uncached memory. */

@@ -19,6 +19,7 @@ for folder in (PHASE.parent / "common" / "software", PHASE / "client", HERE):
     sys.path.insert(0, str(folder))
 
 import camera_update  # noqa: E402
+import camera_files  # noqa: E402
 import firmware  # noqa: E402
 import gev  # noqa: E402
 import viewer  # noqa: E402
@@ -102,7 +103,7 @@ class CameraUpdateTest(unittest.TestCase):
         self.assertEqual(self.install("1.0.0")["status"], "committed")
         pack.make_key(self.dir / "foreign.pem")
         cam, seen = self.connect(), []
-        files = firmware.Files(cam)
+        files = camera_files.Files(cam)
         with self.assertRaises(gev.GevError) as refused:       # like every other setting
             firmware.read_status(files)
         self.assertEqual(refused.exception.status, gev.ACCESS_DENIED)
@@ -125,22 +126,22 @@ class CameraUpdateTest(unittest.TestCase):
         self.assertEqual(self.install("1.0.0")["status"], "committed")
         cam = self.connect()
         cam.take_control()
-        files = firmware.Files(cam)
-        update, status = firmware.FIRMWARE_UPDATE, firmware.FIRMWARE_STATUS
+        files = camera_files.Files(cam)
+        update, status = camera_files.FIRMWARE_UPDATE, camera_files.FIRMWARE_STATUS
 
         def start():
             cam.write_reg(gev.REG["FIRMWARE_INSTALL"], 1)
         with self.assertRaises(gev.GevError):                  # nothing to install
             start()
-        self.assertFalse(files.open(update, firmware.MODE_READ))
-        self.assertFalse(files.open(status, firmware.MODE_WRITE))
+        self.assertFalse(files.open(update, camera_files.MODE_READ))
+        self.assertFalse(files.open(status, camera_files.MODE_WRITE))
         with self.assertRaises(firmware.FirmwareError):        # not open
             files.write(update, b"data")
-        self.assertTrue(files.open(update, firmware.MODE_WRITE))
-        self.assertTrue(files.open(status, firmware.MODE_READ))    # also while a package arrives
+        self.assertTrue(files.open(update, camera_files.MODE_WRITE))
+        self.assertTrue(files.open(status, camera_files.MODE_READ))    # also while a package arrives
         files.write(update, b"12345678")
         for offset, length, good in ((9, 4, False), (8, 4, True), (0, 4, True)):    # 9: a gap
-            worked, count, size = files._execute(update, firmware.WRITE, (gev.REG["FILE_OFFSET"], offset),
+            worked, count, size = files._execute(update, camera_files.WRITE, (gev.REG["FILE_OFFSET"], offset),
                                                  (gev.REG["FILE_LENGTH"], length))
             self.assertEqual((worked, count), (good, length if good else 0))
         self.assertEqual(size, 12)

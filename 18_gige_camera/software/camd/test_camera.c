@@ -35,6 +35,81 @@ static void fake_counters(struct frame_source *src, struct capture_counters *cou
     *count = (struct capture_counters){ .frames = 7, .overflows = 2, .bad_frames = 3 };
 }
 
+static struct color_table taken;
+static int tables;
+
+static void fake_table(struct frame_source *src, const struct color_table *table)
+{
+    (void)src;
+    taken = *table;
+    tables++;
+}
+
+static uint32_t fake_histogram(struct frame_source *src, unsigned bin)
+{
+    (void)src;
+    return 1000 + bin;
+}
+
+static void test_look(struct camera *c, const struct sockaddr_in *peer)
+{
+    static const struct { uint32_t reg, max; } settings[] = {
+        { REG_DEFECT_CORRECTION, 1 }, { REG_VIGNETTING_CORRECTION, 1 }, { REG_COLOR_TABLE, 1 },
+        { REG_SHARPNESS, LOOK_MAX }, { REG_TONE_MAPPING, LOOK_MAX },
+        { REG_EXPOSURE_METERING, AE_METER_HIGHLIGHTS }, { REG_BALANCE_METHOD, BALANCE_ZONES },
+    };
+    static const uint32_t results[] = { REG_DEFECT_PIXELS, REG_VIGNETTING_STATUS,
+                                        REG_COLOR_TABLE_LOADED, REG_COLOR_TEMPERATURE,
+                                        REG_HISTOGRAM, REG_HISTOGRAM + 4 * (AE_BINS - 1) };
+    uint8_t b[8];
+
+    /* All start with 0: the image is as without them */
+    for (size_t i = 0; i < sizeof(settings) / sizeof(settings[0]); i++) {
+        CHECK(cam_read(c, settings[i].reg, b, 4, peer) == GEV_STATUS_SUCCESS && get_be32(b) == 0);
+        CHECK(cam_write_reg(c, settings[i].reg, settings[i].max, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_read(c, settings[i].reg, b, 4, peer) == GEV_STATUS_SUCCESS &&
+              get_be32(b) == settings[i].max);
+        CHECK(cam_write_reg(c, settings[i].reg, settings[i].max + 1, peer) == GEV_STATUS_INVALID_PARAMETER);
+        CHECK(cam_write_reg(c, settings[i].reg, 0, peer) == GEV_STATUS_SUCCESS);
+    }
+    CHECK(cam_write_reg(c, REG_VIGNETTING_CALIBRATE, 1, peer) == GEV_STATUS_SUCCESS);
+    for (size_t i = 0; i < sizeof(results) / sizeof(results[0]); i++) {
+        CHECK(cam_read(c, results[i], b, 4, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, results[i], 0, peer) == GEV_STATUS_WRITE_PROTECT);
+    }
+    CHECK(cam_read(c, REG_HISTOGRAM + 4 * (AE_BINS - 2), b, 8, peer) == GEV_STATUS_SUCCESS);
+    CHECK(get_be32(b) == 1000 + AE_BINS - 2 && get_be32(b + 4) == 1000 + AE_BINS - 1);
+    CHECK(cam_read(c, REG_HISTOGRAM + 4 * AE_BINS, b, 4, peer) == GEV_STATUS_INVALID_ADDRESS);
+}
+
+/* Send a file in parts through the buffer. Returns the status of Close. */
+static uint32_t send_table(struct camera *c, const struct sockaddr_in *peer, const char *text)
+{
+    static uint8_t part[FILE_BUFFER_SIZE];
+    uint32_t size = (uint32_t)strlen(text), n;
+    uint8_t b[4];
+
+    CHECK(cam_write_reg(c, REG_FILE_SELECTOR, FILE_COLOR_TABLE, peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_reg(c, REG_FILE_OPEN_MODE, FILE_MODE_WRITE, peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_reg(c, REG_FILE_OPERATION, FILE_OPEN, peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_reg(c, REG_FILE_EXECUTE, 1, peer) == GEV_STATUS_SUCCESS);
+    for (uint32_t at = 0; at < size; at += n) {
+        n = size - at < 64 ? size - at : 64;
+        memset(part, 0, sizeof(part));
+        memcpy(part, text + at, n);
+        CHECK(cam_write_mem(c, REG_FILE_BUFFER, part, 64, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, REG_FILE_OFFSET, at, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, REG_FILE_LENGTH, n, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, REG_FILE_OPERATION, FILE_WRITE, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, REG_FILE_EXECUTE, 1, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_read(c, REG_FILE_STATUS, b, 4, peer) == GEV_STATUS_SUCCESS && b[3] == FILE_SUCCESS);
+    }
+    CHECK(cam_write_reg(c, REG_FILE_OPERATION, FILE_CLOSE, peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_write_reg(c, REG_FILE_EXECUTE, 1, peer) == GEV_STATUS_SUCCESS);
+    CHECK(cam_read(c, REG_FILE_STATUS, b, 4, peer) == GEV_STATUS_SUCCESS);
+    return get_be32(b);
+}
+
 int main(void)
 {
     static struct camera c;
@@ -46,7 +121,8 @@ int main(void)
         .update_socket = "/nonexistent/socket",
     };
     struct frame_source fpga = { .name = "fake", .paced = 1, .read_fpga = fake_read,
-                                 .counters = fake_counters };
+                                 .counters = fake_counters,
+                                 .histogram = fake_histogram, .set_color_table = fake_table };
     struct frame_source sim = { .name = "sim", .paced = 1 };
     struct sockaddr_in peer = { .sin_family = AF_INET, .sin_port = htons(1) };
     uint8_t b[12];
@@ -86,6 +162,17 @@ int main(void)
     put_be32(b, 0x01020304);
     CHECK(cam_write_mem(&c, REG_FILE_BUFFER + FILE_BUFFER_SIZE - 4, b, 4, &peer) == GEV_STATUS_SUCCESS);
     CHECK(cam_write_mem(&c, REG_FILE_BUFFER + FILE_BUFFER_SIZE - 4, b, 8, &peer) == GEV_STATUS_INVALID_ADDRESS);
+
+    test_look(&c, &peer);
+
+    /* A color table: the inverse. One with an error changes nothing. */
+    CHECK(send_table(&c, &peer, "LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n"
+                                "1 1 0\n0 1 0\n1 0 0\n0 0 0\n") == FILE_SUCCESS);
+    CHECK(cam_read(&c, REG_COLOR_TABLE_LOADED, b, 4, &peer) == GEV_STATUS_SUCCESS && b[3] == 1);
+    CHECK(tables == 1 && taken.node[0][0][0][0] == 4095 && taken.node[COLOR_NODES - 1][0][0][0] == 0 &&
+          taken.node[COLOR_NODES - 1][0][0][1] == 4095);
+    CHECK(send_table(&c, &peer, "LUT_3D_SIZE 2\n1 1 1\n") == FILE_FAILURE && tables == 1);
+    CHECK(cam_write_reg(&c, REG_FILE_SELECTOR, FILE_COLOR_TABLE + 1, &peer) == GEV_STATUS_INVALID_PARAMETER);
 
     /* A camera without an FPGA */
     cam_attach_source(&c, &sim);

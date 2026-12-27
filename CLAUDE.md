@@ -45,6 +45,7 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 - Templates of IPCraft are Nunjucks, not Jinja2: `{% for x in list if … %}` takes the condition for the whole list,
   without a message. Write an `{% if %}` inside the loop.
 - IPCraft drops a conduit signal named `clk` or `reset` without a message.
+- IPCraft takes a register name that is a reserved word of VHDL (`SELECT`) without a message; GHDL rejects the file.
 - IPCraft does not create a file that the `.ip.yml` lists as `managed: false`. Write it yourself.
 - Buildroot passes `CFLAGS` and `CPPFLAGS` on the make command line. Programs for Linux use
   `PROGRAM_CPPFLAGS` (`common/software/linux/program.mk`). `make app-cross` does not show such errors,

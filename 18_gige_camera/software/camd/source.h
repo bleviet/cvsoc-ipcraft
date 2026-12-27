@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "camera.h"
+#include "color_table.h"
 
 struct capture_counters {
     uint32_t frames, overflows, bad_frames;
@@ -51,6 +52,10 @@ struct frame_source {
     void (*get_controls)(struct frame_source *src, const struct image_cfg *img,
                          struct sensor_controls *ctl, struct sensor_info *info);
     void (*set_controls)(struct frame_source *src, const struct sensor_controls *ctl);
+    /* Optional: use this 3D color table (it is copied). GVCP thread. */
+    void (*set_color_table)(struct frame_source *src, const struct color_table *table);
+    /* Optional: a bin of the brightness histogram (ae.h); bin 0 takes a new one. GVCP thread. */
+    uint32_t (*histogram)(struct frame_source *src, unsigned bin);
     /* Optional: the register of an FPGA core at `offset` (qsys/system.tcl), a multiple of 4.
      * Returns 0, or -1 if no core is there. Cheap, any thread. */
     int (*read_fpga)(struct frame_source *src, uint32_t offset, uint32_t *value);
@@ -65,6 +70,7 @@ struct frame_source {
 struct sensor_opts {
     double pixclk_hz;                   /* sensor pixel clock; 0: the default */
     int    dout_slew;                   /* sensor DOUT slew rate 0..7; -1: default */
+    const char *vignetting_path;        /* keeps the measurement of the lens; NULL: nothing does */
     struct sensor_controls controls;
 };
 

@@ -16,6 +16,7 @@
 #include "ae.h"
 #include "file_access.h"
 #include "gev.h"
+#include "look.h"
 
 /* ── Device-specific registers (described by genicam/cvsoc_camera.xml) ────── */
 #define REG_WIDTH_MAX           0x00010000  /* RO: sensor size / binning */
@@ -80,8 +81,25 @@
 /* 1: subtract the vertical lines that the sensor adds at a high gain (columns.h). Image
  * pipeline (RGB8 and Mono8 from the sensor) */
 #define REG_COLUMN_CORRECTION   0x000100D0
+/* Corrections and look of the image (pipeline.h). RGB8 and Mono8 from the sensor. They can be
+ * written while images are sent. */
+#define REG_DEFECT_CORRECTION   0x000100D4  /* 1: replace single wrong pixels */
+#define REG_DEFECT_PIXELS       0x000100D8  /* RO: such pixels in the last image, also without the correction */
+#define REG_VIGNETTING_CORRECTION 0x000100DC /* 1: make the corners as bright as the middle */
+#define REG_VIGNETTING_CALIBRATE 0x000100E0 /* write 1: the image shows a white sheet, measure it */
+#define REG_VIGNETTING_STATUS   0x000100E4  /* RO, enum calibration_state */
+#define REG_SHARPNESS           0x000100E8  /* 0 (off) .. LOOK_MAX */
+#define REG_TONE_MAPPING        0x000100EC  /* 0 (off) .. LOOK_MAX: brighter dark parts */
+#define REG_COLOR_TABLE         0x000100F0  /* 1: use the table of the file ColorTable */
+#define REG_COLOR_TABLE_LOADED  0x000100F4  /* RO */
+#define REG_EXPOSURE_METERING   0x000100F8  /* enum ae_metering */
+#define REG_BALANCE_METHOD      0x000100FC  /* enum balance_method */
+#define REG_COLOR_TEMPERATURE   0x00010100  /* RO float, K: estimate from the balance ratios */
+#define LOOK_MAX                100
 #define REG_FILE_BUFFER         0x00040000  /* FILE_BUFFER_SIZE bytes */
-#define REG_LAST                REG_COLUMN_CORRECTION
+/* RO, AE_BINS words: how many pixels have which brightness (ae.h). A read of the first
+ * word takes the values of the latest image. */
+#define REG_HISTOGRAM           0x00060000
 
 /* The registers of the FPGA cores, read-only: writing them would go around the limits of
  * the settings above. The offset is that of qsys/system.tcl; IPCraft describes them
@@ -115,6 +133,12 @@ enum test_pattern {
     TEST_PATTERN_COLOR_BAR = 2,
 };
 
+/* What BalanceWhiteAuto takes for white */
+enum balance_method {
+    BALANCE_NEUTRAL_PIXELS = 0,         /* pixels that are nearly grey already (ae.h) */
+    BALANCE_ZONES = 1,                  /* zones with a color that light can have (white.h) */
+};
+
 enum hdmi_mode { HDMI_MODE_COLOR = 0, HDMI_MODE_GREY = 1, HDMI_MODE_BARS = 2 };
 
 /* Settings of the sensor and the monitor that take effect without a restart of the
@@ -124,8 +148,12 @@ struct sensor_controls {
     double   exposure_us;
     double   gain;
     double   ae_target;                 /* desired 8-bit frame mean */
+    unsigned metering;                  /* enum ae_metering */
     int      auto_wb;                   /* sets wb_red and wb_blue */
     double   wb_red, wb_blue;           /* red, blue gain / green gain */
+    unsigned balance_method;            /* enum balance_method */
+    struct pipeline_look look;
+    unsigned calibrate;                 /* counts the requests to measure the vignetting */
     unsigned hdmi_mode;                 /* enum hdmi_mode */
     int      hdmi_linear;               /* no display curve (raw linear values) */
     int      hdmi_mirror;               /* left and right exchanged on the monitor */
@@ -141,6 +169,9 @@ struct sensor_info {
     double exposure_max_us;             /* at the current frame rate */
     double pixclk_hz;                   /* 0: no sensor */
     double focus;                       /* latest focus measure, 0: none */
+    double kelvin;                      /* color temperature, 0: none */
+    unsigned defects;                   /* pixels corrected in the last image */
+    unsigned calibration;               /* enum calibration_state */
 };
 
 struct image_cfg {

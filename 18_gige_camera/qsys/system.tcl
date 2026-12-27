@@ -1,9 +1,11 @@
-# The HPS with the three camera cores and the PLLs that make their clocks.
+# The HPS with the five camera cores and the PLLs that make their clocks.
 # The ARM cores see address 0 of the bridge at 0xFF200000.
 #
 #   0x0000  cam   cam_frame_writer: captures the camera and writes the DDR3
 #   0x0100  hdmi  hdmi_preview: shows the latest frame on a monitor
 #   0x0200  denoise  temporal_denoise: reduces the noise of the camera
+#   0x0300  correct  sensor_correction: defect pixels, vignetting, white balance zones
+#   0x0400  enhance  image_enhance: sharpening, local tone mapping, 3D color table
 #
 # All reach the DDR3 through the FPGA-to-HPS bridge, where memory has the same
 # addresses as for the ARM cores. They do not use the direct ports of the DDR3
@@ -56,6 +58,18 @@ add_core      denoise temporal_denoise 0x00000200 -reset rst
 add_connection cam_pll.outclk2 denoise.pix_clk
 add_connection cam.raw denoise.raw
 add_connection denoise.clean cam.clean
+
+# Two more cores in the image pipeline: one in front of the white balance, one behind the
+# binning. Pixels pass through them unchanged until camd switches something on.
+add_core      correct sensor_correction 0x00000300 -reset rst
+add_connection cam_pll.outclk2 correct.pix_clk
+add_connection cam.linear correct.linear
+add_connection correct.flat cam.flat
+
+add_core      enhance image_enhance 0x00000400 -reset rst
+add_connection cam_pll.outclk2 enhance.pix_clk
+add_connection cam.rgb enhance.rgb
+add_connection enhance.graded cam.graded
 
 # The writer tells the preview where the last complete frame is.
 add_connection cam.frame hdmi.frame

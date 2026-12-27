@@ -53,7 +53,7 @@ what happens at each step, and can show the LEDs of your own board.
 | [16_field_update](16_field_update/README.md) | updates over the network with rollback | `led_controller` |
 | [17_opcua_hps_led](17_opcua_hps_led/README.md) | OPC UA, the protocol of industrial automation | `led_controller` |
 | [19_opcua_secure_update](19_opcua_secure_update/README.md) | OPC UA with certificates, users, encryption and signed updates | `led_controller` |
-| [18_gige_camera](18_gige_camera/README.md) | a GigE Vision camera; hand-written cores described with IPCraft | `cam_frame_writer`, `hdmi_preview`, `temporal_denoise` |
+| [18_gige_camera](18_gige_camera/README.md) | a GigE Vision camera; hand-written cores described with IPCraft | `cam_frame_writer`, `hdmi_preview`, `temporal_denoise`, `sensor_correction`, `image_enhance` |
 
 The folders have the numbers of cvsoc. The table is in the order in which to work
 through them: 14 and 15 belong to the bare-metal phases. 19 is not in cvsoc.

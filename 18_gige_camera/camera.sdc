@@ -11,6 +11,8 @@ derive_clock_uncertainty
 # pointers through synchronizers), in quasi-static settings, in the commit
 # toggle of the ISP settings and in the dual-clock gamma table. temporal_denoise
 # does it the same way: two async_fifo, toggles, and values that stand still.
+# sensor_correction and image_enhance have toggles for their settings and results,
+# and dual-clock memories of which one bank stands still.
 # The sampling clock is separate from the pipeline's 96 MHz clock although
 # both come from one PLL: camd moves its phase at run time (dynamic phase shift),
 # so the samples cross in d5m_sampler's own small async_fifo.

@@ -15,6 +15,10 @@
 #define AWB_MIN_SIGNAL  4.0             /* channel means closer to black are noise */
 #define AWB_WB_MIN      0.25
 #define AWB_WB_MAX      4.0
+#define AE_WHITE        3700            /* 12-bit value of nearly saturated pixels */
+#define AE_HIGHLIGHT_SHARE 0.005        /* of the pixels may be brighter than ... */
+#define AE_HIGHLIGHT_LEVEL 3300.0       /* ... this */
+#define AE_HIGHLIGHT_STEP  0.6
 
 static double clampd(double v, double lo, double hi)
 {
@@ -72,6 +76,62 @@ void ae_measure(const volatile uint8_t *frame, uint32_t width, uint32_t height,
     s->grey_green = neutral ? ng / (2.0 * neutral) : 0.0;
     s->grey_red = neutral ? (double)nr / neutral : 0.0;
     s->grey_blue = neutral ? (double)nb / neutral : 0.0;
+}
+
+uint32_t ae_bin_start(int bin)
+{
+    return (uint32_t)(bin < 64 ? 4 * bin : bin < 160 ? 256 + 8 * (bin - 64) : 1024 + 32 * (bin - 160));
+}
+
+/* The mean of a histogram, 12 bit, and the part of the pixels that are nearly saturated. */
+static double histogram_mean(const uint32_t bins[AE_BINS], double *clipped)
+{
+    double sum = 0.0, n = 0.0, high = 0.0;
+
+    for (int i = 0; i < AE_BINS; i++) {
+        sum += bins[i] * (ae_bin_start(i) + ae_bin_start(i + 1) - 1) / 2.0;
+        n += bins[i];
+        if (ae_bin_start(i) >= AE_WHITE)
+            high += bins[i];
+    }
+    *clipped = n ? high / n : 0.0;
+    return n ? sum / n : 0.0;
+}
+
+/* The value that a part of the pixels, `share`, reaches or exceeds. */
+static double histogram_top(const uint32_t bins[AE_BINS], double share)
+{
+    double n = 0.0, above = 0.0;
+
+    for (int i = 0; i < AE_BINS; i++)
+        n += bins[i];
+    for (int i = AE_BINS - 1; i >= 0; i--) {
+        above += bins[i];
+        if (above >= share * n && above > 0.0)
+            return ae_bin_start(i + 1) - 1;
+    }
+    return 0.0;
+}
+
+void ae_meter(enum ae_metering how, const struct ae_histogram *h, double target,
+              struct ae_stats *s)
+{
+    double clipped, middle_clipped, mean = histogram_mean(h->image, &clipped), top, most;
+
+    if (how == AE_METER_CENTER) {
+        mean = (3.0 * histogram_mean(h->middle, &middle_clipped) + mean) / 4.0;
+        s->mean = mean / 16.0 + AE_BLACK_LEVEL;
+        s->clipped = (3.0 * middle_clipped + clipped) / 4.0;
+    } else if (how == AE_METER_HIGHLIGHTS) {
+        /* The exposure can grow by this much. Saturated pixels hide how far above
+         * they are: go down in steps until they show it. */
+        top = histogram_top(h->image, AE_HIGHLIGHT_SHARE);
+        most = top >= AE_WHITE ? AE_HIGHLIGHT_STEP : AE_HIGHLIGHT_LEVEL / (top + 1.0);
+        s->mean = mean / 16.0 + AE_BLACK_LEVEL;
+        if (most * (s->mean - AE_BLACK_LEVEL) < target - AE_BLACK_LEVEL)
+            s->mean = (target - AE_BLACK_LEVEL) / most + AE_BLACK_LEVEL;
+        s->clipped = 0.0;               /* counted in `most` */
+    }
 }
 
 /* Scale one channel's gain so its mean above black matches green's. */

@@ -43,12 +43,16 @@ D5M ──> cam_frame_writer ──> DDR3 ──> camd (Linux) ──> network �
           │     ▲
           ▼     │
         temporal_denoise <──> average of the last frames in the DDR3
+        sensor_correction     defect pixels, dark corners
+        image_enhance         sharpness, shadows, color table
 ```
 
 | Part | Where |
 |---|---|
 | Capture, image pipeline, frame writer | [`ip/cam_frame_writer`](../ip/cam_frame_writer/docs/cam_frame_writer_registers.md) |
 | Noise reduction over time | [`ip/temporal_denoise`](../ip/temporal_denoise/docs/temporal_denoise_registers.md) |
+| Corrections of the sensor and the lens, white balance zones | [`ip/sensor_correction`](../ip/sensor_correction/docs/sensor_correction_registers.md) |
+| Sharpness, tone mapping, color table, histograms | [`ip/image_enhance`](../ip/image_enhance/docs/image_enhance_registers.md) |
 | HDMI output of the newest frame | [`ip/hdmi_preview`](../ip/hdmi_preview/docs/hdmi_preview_registers.md) |
 | System and top level | `qsys/system.tcl`, `hdl/de10_nano_top.vhd` |
 | Camera program: sensor, exposure, GigE Vision | `software/camd/` |
@@ -59,7 +63,7 @@ D5M ──> cam_frame_writer ──> DDR3 ──> camd (Linux) ──> network �
 ## IPCraft for existing VHDL
 
 The cores of the other phases were made with IPCraft from the start: it generates their registers.
-`temporal_denoise` is one of them. The other two are older. Their VHDL was complete, including the register decoder. Here the IPCraft
+`temporal_denoise`, `sensor_correction` and `image_enhance` are among them. The other two are older. Their VHDL was complete, including the register decoder. Here the IPCraft
 description was added afterwards, with another scaffold pack:
 
 | | `scaffold_pack: cvsoc` | `scaffold_pack: cvsoc-rtl` |
@@ -72,7 +76,7 @@ description was added afterwards, with another scaffold pack:
 a second time in C. The comparison is in `ip/testing/register_map.py`.
 
 ```bash
-make -C ../ip test CORE="cam_frame_writer hdmi_preview temporal_denoise"   # needs GHDL, some minutes
+make -C ../ip test CORE="cam_frame_writer hdmi_preview temporal_denoise sensor_correction image_enhance"   # needs GHDL, some minutes
 ```
 
 <!-- run: core-test -->
@@ -162,6 +166,39 @@ itself. IPCraft generates their description from the memory maps
 description, and every GigE Vision client can read it from the camera.
 
 `load-fpga` lasts until the next restart of the board; it writes nothing to the SD card.
+
+### Corrections and look
+
+The FPGA can do more with an `RGB8` or `Mono8` image. All of it is off at first. The viewer has it in the tab **Look**:
+
+| Setting | What it does |
+|---|---|
+| Sharpness | makes edges stand out and leaves the noise alone |
+| Shadows | brightens the dark parts of the image, not the bright ones (local tone mapping) |
+| Color table | replaces every color as a `.cube` file says, the format of photo and film programs |
+| Defect pixels | replaces single pixels that shine or stay dark |
+| Dark corners | makes the corners as bright as the middle |
+
+For **Dark corners** the camera has to measure its lens once: hold an evenly lit white sheet of paper in front of it, so that it
+fills the image, and press *Measure the lens*. It keeps the result in `/var/lib/camd-vignetting.txt`.
+
+To try a color table without a photo program:
+
+```bash
+python3 client/color_table.py write sepia build/sepia.cube      # also: vivid, warm, cool, red-only, neutral
+```
+
+Choose the file in the viewer, or send it without the viewer:
+
+```bash
+python3 client/color_table.py --host 192.168.1.100 send build/sepia.cube
+python3 client/gev.py --host 192.168.1.100 set ColorTable=1
+```
+
+The tab **Sensor** has two more choices for the automatics. *Metering* says what the exposure is judged by; with *Highlights* bright
+parts do not turn white. *White is taken from: Zones* finds the white balance also from a wrong start. How all this works and what it
+brings is in the [notebook](doc/engineering-notebook.md#corrections-and-look-in-the-fpga), the reasons are in
+[ADR-011](doc/adr/ADR-011-corrections-and-look.md).
 
 ### Serial console
 

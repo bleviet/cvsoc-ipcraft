@@ -84,7 +84,7 @@ export const phases = [
   { id: "p19", tag: "19", title: "Secure OPC UA", track: "os", cores: [],
     summary: "Certificates, users with roles, and signed updates over an encrypted connection.",
     folders: ["19_opcua_secure_update"] },
-  { id: "p18", tag: "18", title: "A GigE Vision camera", track: "cam", cores: ["cam_frame_writer", "hdmi_preview", "temporal_denoise"],
+  { id: "p18", tag: "18", title: "A GigE Vision camera", track: "cam", cores: ["cam_frame_writer", "hdmi_preview", "temporal_denoise", "sensor_correction", "image_enhance"],
     summary: "Existing VHDL described with IPCraft: a network camera.",
     folders: ["18_gige_camera"] },
 ];
@@ -168,6 +168,7 @@ export const pages = [
   { src: "18_gige_camera/doc/adr/ADR-008-frame-write-path.md", section: "explanation", group: "camera", slug: "adr-008-frame-write-path", label: "ADR-008: Frame write path", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-009-sensor-i2c.md", section: "explanation", group: "camera", slug: "adr-009-sensor-i2c", label: "ADR-009: Sensor I²C", phase: "p18" },
   { src: "18_gige_camera/doc/adr/ADR-010-noise-reduction.md", section: "explanation", group: "camera", slug: "adr-010-noise-reduction", label: "ADR-010: Noise reduction", phase: "p18" },
+  { src: "18_gige_camera/doc/adr/ADR-011-corrections-and-look.md", section: "explanation", group: "camera", slug: "adr-011-corrections-and-look", label: "ADR-011: Corrections and look", phase: "p18" },
 
   // ── Reference ────────────────────────────────────────────────────────────
   { src: "docs/reference_the_board.md", section: "reference", group: "board", slug: "the-board", label: "The board" },
@@ -178,6 +179,8 @@ export const pages = [
   { src: "ip/cam_frame_writer/docs/cam_frame_writer_registers.md", section: "reference", group: "cores", slug: "cam-frame-writer-registers", label: "cam_frame_writer", phase: "p18" },
   { src: "ip/hdmi_preview/docs/hdmi_preview_registers.md", section: "reference", group: "cores", slug: "hdmi-preview-registers", label: "hdmi_preview", phase: "p18" },
   { src: "ip/temporal_denoise/docs/temporal_denoise_registers.md", section: "reference", group: "cores", slug: "temporal-denoise-registers", label: "temporal_denoise", phase: "p18" },
+  { src: "ip/sensor_correction/docs/sensor_correction_registers.md", section: "reference", group: "cores", slug: "sensor-correction-registers", label: "sensor_correction", phase: "p18" },
+  { src: "ip/image_enhance/docs/image_enhance_registers.md", section: "reference", group: "cores", slug: "image-enhance-registers", label: "image_enhance", phase: "p18" },
 ];
 
 // Markdown that is not on the site.

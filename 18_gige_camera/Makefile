@@ -34,7 +34,7 @@
 #                                 (SIZES, BATCHES, DURATION, SINK_HOST, SINK_BIN, DEST_IP)
 
 PHASE  := 18_gige_camera
-CORES  := cam_frame_writer hdmi_preview temporal_denoise
+CORES  := cam_frame_writer hdmi_preview temporal_denoise sensor_correction image_enhance
 SYSTEM := hps_system
 
 include ../common/make/hps_system.mk
@@ -114,7 +114,7 @@ load-fpga: $(RBF) app-cross $(if $(KERNEL),loader)
 	  chmod +x /tmp/camd && /tmp/camd --stop-fpga || exit 1; \
 	  rmmod fpga_load 2>/dev/null; \
 	  { $(if $(KERNEL),insmod /tmp/fpga_load.ko firmware=cam.rbf,false) || modprobe fpga_load firmware=cam.rbf; } && \
-	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564334 is right)"'
+	  echo "Camera core: $$(devmem 0xFF200000 32) (0x43564335 is right)"'
 
 driver loader: software-modules = $(if $(filter loader,$@),$(REPO_ROOT)/common/software/linux/fpga_load,software/cam_buffers)
 driver loader:

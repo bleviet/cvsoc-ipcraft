@@ -168,6 +168,7 @@ void cam_attach_source(struct camera *c, struct frame_source *src)
 {
     pthread_mutex_lock(&c->lock);
     c->src = src;
+    c->files.src = src;
     if (src->has_sensor) {
         c->img.test_pattern = TEST_PATTERN_OFF;
         c->img.frame_rate = frame_rate_max(c, &c->img);
@@ -232,6 +233,18 @@ static uint16_t read_control(const struct camera *c, uint32_t addr, uint32_t *v)
     case REG_BALANCE_WHITE_AUTO:   *v = (uint32_t)ctl.auto_wb; break;
     case REG_BALANCE_RATIO_RED:    *v = float_bits((float)ctl.wb_red); break;
     case REG_BALANCE_RATIO_BLUE:   *v = float_bits((float)ctl.wb_blue); break;
+    case REG_EXPOSURE_METERING:    *v = ctl.metering; break;
+    case REG_BALANCE_METHOD:       *v = ctl.balance_method; break;
+    case REG_COLOR_TEMPERATURE:    *v = float_bits((float)info.kelvin); break;
+    case REG_DEFECT_CORRECTION:    *v = (uint32_t)ctl.look.defect_correction; break;
+    case REG_DEFECT_PIXELS:        *v = info.defects; break;
+    case REG_VIGNETTING_CORRECTION: *v = (uint32_t)ctl.look.vignetting_correction; break;
+    case REG_VIGNETTING_CALIBRATE: *v = 0; break;
+    case REG_VIGNETTING_STATUS:    *v = info.calibration; break;
+    case REG_SHARPNESS:            *v = ctl.look.sharpness; break;
+    case REG_TONE_MAPPING:         *v = ctl.look.tone_mapping; break;
+    case REG_COLOR_TABLE:          *v = (uint32_t)ctl.look.color_table; break;
+    case REG_COLOR_TABLE_LOADED:   *v = (uint32_t)c->files.table_taken; break;
     case REG_HDMI_MODE:            *v = ctl.hdmi_mode; break;
     case REG_HDMI_LINEAR:          *v = (uint32_t)ctl.hdmi_linear; break;
     case REG_HDMI_MIRROR:          *v = (uint32_t)ctl.hdmi_mirror; break;
@@ -267,6 +280,11 @@ static uint16_t read_word(const struct camera *c, uint32_t addr, uint32_t *v)
     if (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE)
         return c->src && c->src->read_fpga && !c->src->read_fpga(c->src, addr - FPGA_ADDR, v) ?
                GEV_STATUS_SUCCESS : GEV_STATUS_INVALID_ADDRESS;
+
+    if (addr >= REG_HISTOGRAM && addr < REG_HISTOGRAM + 4 * AE_BINS) {
+        *v = c->src && c->src->histogram ? c->src->histogram(c->src, (addr - REG_HISTOGRAM) / 4) : 0;
+        return GEV_STATUS_SUCCESS;
+    }
 
     switch (addr) {
     case REG_WIDTH_MAX:        *v = width_max(c, &c->img); break;
@@ -439,6 +457,14 @@ static uint16_t set_float(double *to, uint32_t bits, double min, double max)
     return GEV_STATUS_SUCCESS;
 }
 
+static uint16_t set_up_to(unsigned *to, uint32_t v, uint32_t max)
+{
+    if (v > max)
+        return GEV_STATUS_INVALID_PARAMETER;
+    *to = v;
+    return GEV_STATUS_SUCCESS;
+}
+
 static uint16_t set_switch(int *to, uint32_t v)
 {
     if (v > 1)
@@ -482,10 +508,16 @@ static uint16_t write_control(struct camera *c, uint32_t addr, uint32_t v)
             return GEV_STATUS_INVALID_PARAMETER;
         ctl.ae_target = v;
         break;
-    case REG_HDMI_MODE:
-        if (v > HDMI_MODE_BARS)
-            return GEV_STATUS_INVALID_PARAMETER;
-        ctl.hdmi_mode = v;
+    case REG_HDMI_MODE:         st = set_up_to(&ctl.hdmi_mode, v, HDMI_MODE_BARS); break;
+    case REG_EXPOSURE_METERING: st = set_up_to(&ctl.metering, v, AE_METER_HIGHLIGHTS); break;
+    case REG_BALANCE_METHOD:    st = set_up_to(&ctl.balance_method, v, BALANCE_ZONES); break;
+    case REG_SHARPNESS:         st = set_up_to(&ctl.look.sharpness, v, LOOK_MAX); break;
+    case REG_TONE_MAPPING:      st = set_up_to(&ctl.look.tone_mapping, v, LOOK_MAX); break;
+    case REG_DEFECT_CORRECTION: st = set_switch(&ctl.look.defect_correction, v); break;
+    case REG_VIGNETTING_CORRECTION: st = set_switch(&ctl.look.vignetting_correction, v); break;
+    case REG_COLOR_TABLE:       st = set_switch(&ctl.look.color_table, v); break;
+    case REG_VIGNETTING_CALIBRATE:
+        ctl.calibrate += v == 1;
         break;
     }
     if (st != GEV_STATUS_SUCCESS)
@@ -583,6 +615,14 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_HDMI_LINEAR:
     case REG_HDMI_MIRROR:
     case REG_FOCUS_AID:
+    case REG_EXPOSURE_METERING:
+    case REG_BALANCE_METHOD:
+    case REG_DEFECT_CORRECTION:
+    case REG_VIGNETTING_CORRECTION:
+    case REG_VIGNETTING_CALIBRATE:
+    case REG_SHARPNESS:
+    case REG_TONE_MAPPING:
+    case REG_COLOR_TABLE:
         return write_control(c, addr, v);
     case REG_ACQ_MODE:
         return v == 0 ? GEV_STATUS_SUCCESS : GEV_STATUS_INVALID_PARAMETER;
@@ -632,11 +672,16 @@ static uint16_t write_reg_locked(struct camera *c, uint32_t addr, uint32_t v)
     case REG_SENSOR_PIXEL_CLOCK:
     case REG_FPGA_AVAILABLE:
     case REG_CAPTURE_FRAMES:
+    case REG_DEFECT_PIXELS:
+    case REG_VIGNETTING_STATUS:
+    case REG_COLOR_TABLE_LOADED:
+    case REG_COLOR_TEMPERATURE:
         return GEV_STATUS_WRITE_PROTECT;
     }
 
     if (addr < BS_SIZE || addr >= XML_ADDR ||
-        (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE))
+        (addr >= FPGA_ADDR && addr < FPGA_ADDR + FPGA_SIZE) ||
+        (addr >= REG_HISTOGRAM && addr < REG_HISTOGRAM + 4 * AE_BINS))
         return GEV_STATUS_WRITE_PROTECT;
     return GEV_STATUS_INVALID_ADDRESS;
 }

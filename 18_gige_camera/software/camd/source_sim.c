@@ -72,6 +72,13 @@ static const uint8_t *sim_next(struct frame_source *src, const struct image_cfg 
     return s->buf;
 }
 
+/* As in the FPGA, a test pattern does not change. Taking the table lets clients try it. */
+static void sim_set_color_table(struct frame_source *src, const struct color_table *table)
+{
+    (void)src;
+    (void)table;
+}
+
 static void sim_close(struct frame_source *src)
 {
     struct sim *s = src->priv;
@@ -93,7 +100,8 @@ struct frame_source *source_sim_open(uint32_t sensor_width, uint32_t sensor_heig
         goto fail;
     s->sensor_width = sensor_width;
     *src = (struct frame_source){
-        .name = "sim", .paced = 1, .next = sim_next, .close = sim_close, .priv = s,
+        .name = "sim", .paced = 1, .next = sim_next,
+        .set_color_table = sim_set_color_table, .close = sim_close, .priv = s,
     };
     return src;
 fail:

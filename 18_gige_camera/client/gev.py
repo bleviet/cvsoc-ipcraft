@@ -61,6 +61,11 @@ REG = dict(WIDTH_MAX=0x10000, HEIGHT_MAX=0x10004, WIDTH=0x10008, HEIGHT=0x1000C,
            FILE_OPEN_MODE=0x100B4, FILE_OFFSET=0x100B8, FILE_LENGTH=0x100BC,
            FILE_STATUS=0x100C0, FILE_RESULT=0x100C4, FILE_SIZE=0x100C8,
            FIRMWARE_INSTALL=0x100CC, COLUMN_CORRECTION=0x100D0,
+           DEFECT_CORRECTION=0x100D4, DEFECT_PIXELS=0x100D8, VIGNETTING_CORRECTION=0x100DC,
+           VIGNETTING_CALIBRATE=0x100E0, VIGNETTING_STATUS=0x100E4, SHARPNESS=0x100E8,
+           TONE_MAPPING=0x100EC, COLOR_TABLE=0x100F0, COLOR_TABLE_LOADED=0x100F4,
+           EXPOSURE_METERING=0x100F8, BALANCE_METHOD=0x100FC, COLOR_TEMPERATURE=0x10100,
+           HISTOGRAM=0x60000,
            FILE_BUFFER=0x40000)   # used by firmware.py
 
 # The names of the settings in the GenICam description: name -> (register, type, unit)
@@ -73,11 +78,20 @@ FEATURES = {
     "ColorCorrectionEnable": ("COLOR_CORRECTION", int, ""), "GammaSRGB": ("GAMMA_SRGB", int, ""),
     "ColumnCorrection": ("COLUMN_CORRECTION", int, ""),
     "NoiseReduction": ("NOISE_REDUCTION", int, ""),
+    "DefectCorrection": ("DEFECT_CORRECTION", int, ""), "DefectPixels": ("DEFECT_PIXELS", int, ""),
+    "VignettingCorrection": ("VIGNETTING_CORRECTION", int, ""),
+    "VignettingCalibrate": ("VIGNETTING_CALIBRATE", int, ""),
+    "VignettingStatus": ("VIGNETTING_STATUS", int, ""),
+    "Sharpness": ("SHARPNESS", int, ""), "ToneMapping": ("TONE_MAPPING", int, ""),
+    "ColorTable": ("COLOR_TABLE", int, ""), "ColorTableLoaded": ("COLOR_TABLE_LOADED", int, ""),
     "AcquisitionFrameRate": ("FRAME_RATE", float, "Hz"),
     "ExposureAuto": ("EXPOSURE_AUTO", int, ""),
     "ExposureAutoTarget": ("EXPOSURE_AUTO_TARGET", int, ""),
+    "ExposureAutoMetering": ("EXPOSURE_METERING", int, ""),
     "ExposureTime": ("EXPOSURE_TIME", float, "us"), "Gain": ("GAIN", float, ""),
     "BalanceWhiteAuto": ("BALANCE_WHITE_AUTO", int, ""),
+    "BalanceWhiteAutoMethod": ("BALANCE_METHOD", int, ""),
+    "ColorTemperature": ("COLOR_TEMPERATURE", float, "K"),
     "BalanceRatioRed": ("BALANCE_RATIO_RED", float, ""),
     "BalanceRatioBlue": ("BALANCE_RATIO_BLUE", float, ""),
     "HdmiMode": ("HDMI_MODE", int, ""), "HdmiLinear": ("HDMI_LINEAR", int, ""),
@@ -452,6 +466,12 @@ def main():
         sys.stdout.write(data.decode())
     elif args.cmd == "get":
         for name in args.feature or FEATURES:
+            try:
+                gvcp.get(name)
+            except GevError as e:              # an older camd does not have all of them
+                if args.feature or e.status != INVALID_ADDRESS:
+                    raise
+                continue
             print(f"{name:22} {gvcp.get(name):g} {FEATURES[name][2]}".rstrip()
                   if FEATURES[name][1] is float else f"{name:22} {gvcp.get(name)}")
     elif args.cmd == "registers":

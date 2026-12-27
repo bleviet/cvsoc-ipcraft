@@ -4,11 +4,13 @@
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "camera.h"
 #include "file_access.h"
+#include "source.h"
 #include "update_service.h"
 #include "util.h"
 
@@ -97,12 +99,63 @@ static int answer_operation(struct file_access *f)
     return 0;
 }
 
+static int color_table_operation(struct file_access *f)
+{
+    static struct color_table table;
+    const char *error;
+    char *more;
+    int rc;
+
+    switch (f->operation) {
+    case FILE_OPEN:
+        free(f->table);
+        f->table = NULL;
+        f->table_size = 0;
+        if (f->open_mode != FILE_MODE_WRITE || !f->src || !f->src->set_color_table)
+            return 0;
+        f->table = malloc(1);
+        return f->table != NULL;
+    case FILE_WRITE:                            /* in order; a part may come twice */
+        if (!f->table || f->length > FILE_BUFFER_SIZE || f->offset > f->table_size ||
+            f->length > FILE_COLOR_TABLE_MAX - f->offset)
+            return 0;
+        if (f->offset + f->length > f->table_size) {
+            more = realloc(f->table, f->offset + f->length);
+            if (!more)
+                return 0;
+            f->table = more;
+            f->table_size = f->offset + f->length;
+        }
+        memcpy(f->table + f->offset, f->buffer, f->length);
+        f->result = f->length;
+        return 1;
+    case FILE_CLOSE:
+        if (!f->table)
+            return 1;
+        rc = color_table_parse(f->table, f->table_size, &table, &error);
+        free(f->table);
+        f->table = NULL;
+        if (rc < 0) {
+            fprintf(stderr, "camd: color table: %s\n", error);
+            return 0;
+        }
+        f->src->set_color_table(f->src, &table);
+        f->table_taken = 1;
+        return 1;
+    }
+    return 0;
+}
+
 static void execute(struct file_access *f)
 {
-    int worked;
+    int worked = 0;
 
     f->result = 0;
-    worked = f->selector == FILE_FIRMWARE_UPDATE ? package_operation(f) : answer_operation(f);
+    switch (f->selector) {
+    case FILE_FIRMWARE_UPDATE: worked = package_operation(f); break;
+    case FILE_FIRMWARE_STATUS: worked = answer_operation(f); break;
+    case FILE_COLOR_TABLE:     worked = color_table_operation(f); break;
+    }
     f->status = worked ? FILE_SUCCESS : FILE_FAILURE;
 }
 
@@ -133,7 +186,8 @@ uint16_t file_access_read(const struct file_access *f, uint32_t addr, uint32_t *
     case REG_FILE_STATUS:      *v = f->status; break;
     case REG_FILE_RESULT:      *v = f->result; break;
     case REG_FILE_SIZE:
-        *v = f->selector == FILE_FIRMWARE_UPDATE ? f->package_size : f->answer_size;
+        *v = f->selector == FILE_FIRMWARE_UPDATE ? f->package_size :
+             f->selector == FILE_COLOR_TABLE ? f->table_size : f->answer_size;
         break;
     case REG_FILE_EXECUTE:
     case REG_FIRMWARE_INSTALL: *v = 0; break;
@@ -157,7 +211,7 @@ uint16_t file_access_write(struct file_access *f, uint32_t addr, uint32_t v)
         return GEV_STATUS_SUCCESS;
     }
     switch (addr) {
-    case REG_FILE_SELECTOR:  return set_up_to(&f->selector, v, FILE_FIRMWARE_STATUS);
+    case REG_FILE_SELECTOR:  return set_up_to(&f->selector, v, FILE_COLOR_TABLE);
     case REG_FILE_OPERATION: return set_up_to(&f->operation, v, FILE_WRITE);
     case REG_FILE_OPEN_MODE: return set_up_to(&f->open_mode, v, FILE_MODE_WRITE);
     case REG_FILE_OFFSET:    return set_up_to(&f->offset, v, FILE_PACKAGE_MAX);

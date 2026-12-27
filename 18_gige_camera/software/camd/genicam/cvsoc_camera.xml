@@ -28,6 +28,7 @@
     <pFeature>ImageFormatControl</pFeature>
     <pFeature>AcquisitionControl</pFeature>
     <pFeature>AnalogControl</pFeature>
+    <pFeature>ImageCorrection</pFeature>
     <pFeature>MonitorControl</pFeature>
     <pFeature>TransportLayerControl</pFeature>
     <pFeature>FileAccessControl</pFeature>
@@ -417,6 +418,7 @@
     <pFeature>AcquisitionFrameRate</pFeature>
     <pFeature>ExposureAuto</pFeature>
     <pFeature>ExposureAutoTarget</pFeature>
+    <pFeature>ExposureAutoMetering</pFeature>
     <pFeature>ExposureTime</pFeature>
     <pFeature>CaptureFrames</pFeature>
     <pFeature>CaptureOverflows</pFeature>
@@ -588,12 +590,38 @@
     <Endianess>BigEndian</Endianess>
   </FloatReg>
 
+  <Enumeration Name="ExposureAutoMetering" NameSpace="Custom">
+    <ToolTip>What ExposureAuto judges the image by. Average: the whole image. Center: the middle counts three times as much. Highlights: bright parts must not saturate.</ToolTip>
+    <EnumEntry Name="Average" NameSpace="Custom">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Center" NameSpace="Custom">
+      <Value>1</Value>
+    </EnumEntry>
+    <EnumEntry Name="Highlights" NameSpace="Custom">
+      <Value>2</Value>
+    </EnumEntry>
+    <pValue>ExposureAutoMeteringReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="ExposureAutoMeteringReg">
+    <Address>0x100F8</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
   <!-- ── AnalogControl ─────────────────────────────────────────────────── -->
   <Category Name="AnalogControl" NameSpace="Standard">
     <pFeature>Gain</pFeature>
     <pFeature>BalanceWhiteAuto</pFeature>
+    <pFeature>BalanceWhiteAutoMethod</pFeature>
     <pFeature>BalanceRatioRed</pFeature>
     <pFeature>BalanceRatioBlue</pFeature>
+    <pFeature>ColorTemperature</pFeature>
   </Category>
 
   <Float Name="Gain" NameSpace="Standard">
@@ -666,6 +694,219 @@
     <Cachable>NoCache</Cachable>
     <Endianess>BigEndian</Endianess>
   </FloatReg>
+
+  <Enumeration Name="BalanceWhiteAutoMethod" NameSpace="Custom">
+    <ToolTip>What BalanceWhiteAuto takes for white. NeutralPixels: pixels that are nearly grey already. Zones: parts of the image with a color that daylight or a lamp can have; this finds the balance also from a wrong one.</ToolTip>
+    <EnumEntry Name="NeutralPixels" NameSpace="Custom">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Zones" NameSpace="Custom">
+      <Value>1</Value>
+    </EnumEntry>
+    <pValue>BalanceWhiteAutoMethodReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="BalanceWhiteAutoMethodReg">
+    <Address>0x100FC</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Float Name="ColorTemperature" NameSpace="Custom">
+    <ToolTip>Estimate of the color temperature of the light, from the white balance in use.</ToolTip>
+    <pValue>ColorTemperatureReg</pValue>
+    <Unit>K</Unit>
+  </Float>
+
+  <FloatReg Name="ColorTemperatureReg">
+    <Address>0x10100</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Endianess>BigEndian</Endianess>
+  </FloatReg>
+
+  <!-- ── ImageCorrection: what the FPGA does with the image of the sensor (RGB8, Mono8) ── -->
+  <Category Name="ImageCorrection" NameSpace="Custom">
+    <pFeature>DefectCorrection</pFeature>
+    <pFeature>DefectPixels</pFeature>
+    <pFeature>VignettingCorrection</pFeature>
+    <pFeature>VignettingCalibrate</pFeature>
+    <pFeature>VignettingStatus</pFeature>
+    <pFeature>Sharpness</pFeature>
+    <pFeature>ToneMapping</pFeature>
+    <pFeature>ColorTable</pFeature>
+    <pFeature>ColorTableLoaded</pFeature>
+    <pFeature>Histogram</pFeature>
+  </Category>
+
+  <Boolean Name="DefectCorrection" NameSpace="Custom">
+    <ToolTip>Replace single pixels that are far brighter or darker than all their neighbors of the same color.</ToolTip>
+    <pValue>DefectCorrectionReg</pValue>
+  </Boolean>
+
+  <IntReg Name="DefectCorrectionReg">
+    <Address>0x100D4</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Integer Name="DefectPixels" NameSpace="Custom">
+    <ToolTip>Wrong pixels in the last image. DefectCorrection replaces them; they are counted without it, too.</ToolTip>
+    <pValue>DefectPixelsReg</pValue>
+    <Min>0</Min>
+    <Max>16777215</Max>
+  </Integer>
+
+  <IntReg Name="DefectPixelsReg">
+    <Address>0x100D8</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Boolean Name="VignettingCorrection" NameSpace="Custom">
+    <ToolTip>Make the corners as bright as the middle. Does nothing before the camera has measured its lens, see VignettingCalibrate.</ToolTip>
+    <pValue>VignettingCorrectionReg</pValue>
+  </Boolean>
+
+  <IntReg Name="VignettingCorrectionReg">
+    <Address>0x100DC</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Command Name="VignettingCalibrate" NameSpace="Custom">
+    <ToolTip>Measure the lens with the next images. They must show the whole sensor and an evenly lit white sheet of paper.</ToolTip>
+    <pValue>VignettingCalibrateReg</pValue>
+    <CommandValue>1</CommandValue>
+  </Command>
+
+  <IntReg Name="VignettingCalibrateReg">
+    <Address>0x100E0</Address>
+    <Length>4</Length>
+    <AccessMode>WO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Enumeration Name="VignettingStatus" NameSpace="Custom">
+    <ToolTip>State of the calibration. Failed: the image was too bright, too dark or not a plain sheet; the result before that stays.</ToolTip>
+    <EnumEntry Name="None" NameSpace="Custom">
+      <Value>0</Value>
+    </EnumEntry>
+    <EnumEntry Name="Running" NameSpace="Custom">
+      <Value>1</Value>
+    </EnumEntry>
+    <EnumEntry Name="Done" NameSpace="Custom">
+      <Value>2</Value>
+    </EnumEntry>
+    <EnumEntry Name="Failed" NameSpace="Custom">
+      <Value>3</Value>
+    </EnumEntry>
+    <pValue>VignettingStatusReg</pValue>
+  </Enumeration>
+
+  <IntReg Name="VignettingStatusReg">
+    <Address>0x100E4</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Integer Name="Sharpness" NameSpace="Custom">
+    <ToolTip>Sharpen edges (unsharp mask). 0: off.</ToolTip>
+    <pValue>SharpnessReg</pValue>
+    <Min>0</Min>
+    <Max>100</Max>
+  </Integer>
+
+  <IntReg Name="SharpnessReg">
+    <Address>0x100E8</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Integer Name="ToneMapping" NameSpace="Custom">
+    <ToolTip>Make dark parts of the image brighter and leave the bright parts. 0: off.</ToolTip>
+    <pValue>ToneMappingReg</pValue>
+    <Min>0</Min>
+    <Max>100</Max>
+  </Integer>
+
+  <IntReg Name="ToneMappingReg">
+    <Address>0x100EC</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Boolean Name="ColorTable" NameSpace="Custom">
+    <ToolTip>Change the colors with the 3D table of the file ColorTable. Does nothing without a table.</ToolTip>
+    <pValue>ColorTableReg</pValue>
+  </Boolean>
+
+  <IntReg Name="ColorTableReg">
+    <Address>0x100F0</Address>
+    <Length>4</Length>
+    <AccessMode>RW</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Boolean Name="ColorTableLoaded" NameSpace="Custom">
+    <ToolTip>The camera has got a color table (FileSelector = ColorTable).</ToolTip>
+    <pValue>ColorTableLoadedReg</pValue>
+  </Boolean>
+
+  <IntReg Name="ColorTableLoadedReg">
+    <Address>0x100F4</Address>
+    <Length>4</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+    <Sign>Unsigned</Sign>
+    <Endianess>BigEndian</Endianess>
+  </IntReg>
+
+  <Register Name="Histogram" NameSpace="Custom">
+    <ToolTip>Pixels per brightness in the last image, 256 numbers of 32 bits. The brightness is linear, 12 bits, without the black level: 64 bins of 4 values, 96 of 8, 96 of 32.</ToolTip>
+    <Address>0x60000</Address>
+    <Length>1024</Length>
+    <AccessMode>RO</AccessMode>
+    <pPort>Device</pPort>
+    <Cachable>NoCache</Cachable>
+  </Register>
 
   <!-- ── MonitorControl: the HDMI output and aids for setting up ────────── -->
   <Category Name="MonitorControl" NameSpace="Custom">
@@ -897,12 +1138,15 @@
   </Category>
 
   <Enumeration Name="FileSelector" NameSpace="Standard">
-    <ToolTip>FirmwareUpdate: a signed package, write only. FirmwareStatus: the versions, read only.</ToolTip>
+    <ToolTip>FirmwareUpdate: a signed package, write only. FirmwareStatus: the versions, read only. ColorTable: a .cube file with a 3D table, write only.</ToolTip>
     <EnumEntry Name="FirmwareUpdate" NameSpace="Custom">
       <Value>0</Value>
     </EnumEntry>
     <EnumEntry Name="FirmwareStatus" NameSpace="Custom">
       <Value>1</Value>
+    </EnumEntry>
+    <EnumEntry Name="ColorTable" NameSpace="Custom">
+      <Value>2</Value>
     </EnumEntry>
     <pValue>FileSelectorReg</pValue>
   </Enumeration>
@@ -1078,6 +1322,8 @@
     <pFeature>CamFrameWriterRegisters</pFeature>
     <pFeature>HdmiPreviewRegisters</pFeature>
     <pFeature>TemporalDenoiseRegisters</pFeature>
+    <pFeature>SensorCorrectionRegisters</pFeature>
+    <pFeature>ImageEnhanceRegisters</pFeature>
   </Category>
 
   <IntReg Name="FpgaRegistersAvailable" NameSpace="Custom">
@@ -1107,9 +1353,21 @@
     <Value>0x20200</Value>
   </Integer>
 
+  <Integer Name="SensorCorrectionBase" NameSpace="Custom">
+    <Visibility>Invisible</Visibility>
+    <Value>0x20300</Value>
+  </Integer>
+
+  <Integer Name="ImageEnhanceBase" NameSpace="Custom">
+    <Visibility>Invisible</Visibility>
+    <Value>0x20400</Value>
+  </Integer>
+
   <!-- registers of cam_frame_writer -->
   <!-- registers of hdmi_preview -->
   <!-- registers of temporal_denoise -->
+  <!-- registers of sensor_correction -->
+  <!-- registers of image_enhance -->
 
   <Port Name="Device" NameSpace="Standard"/>
 

@@ -18,6 +18,8 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 
+import camera_files
+import color_table
 import firmware
 import genicam
 import gev
@@ -465,11 +467,67 @@ class CamdTest(unittest.TestCase):
             cam.close()
             self.cam.take_control()
 
+    def test_look_settings(self):
+        """All start as if they were not there, and take only their values."""
+        for name, limit in (("ExposureAutoMetering", 2), ("BalanceWhiteAutoMethod", 1),
+                            ("Sharpness", 100), ("ToneMapping", 100), ("DefectCorrection", 1),
+                            ("VignettingCorrection", 1), ("ColorTable", 1)):
+            self.assertEqual(self.cam.get(name), 0, name)
+            self.cam.set(name, limit)
+            self.assertEqual(self.cam.get(name), limit, name)
+            self.assertStatus(gev.INVALID_PARAMETER, self.cam.set, name, limit + 1)
+            self.cam.set(name, 0)
+        for name in ("DefectPixels", "VignettingStatus", "ColorTableLoaded", "ColorTemperature"):
+            self.cam.get(name)
+            self.assertStatus(gev.WRITE_PROTECT, self.cam.set, name, 0)
+        self.assertEqual(len(self.cam.read_mem(gev.REG["HISTOGRAM"], 1024)), 1024)
+
+    def test_color_table(self):
+        """The example files are good .cube files, and a bad one is refused."""
+        files = camera_files.Files(self.cam)
+        for bad in (b"", b"no table", color_table.cube("warm", 5)[:-20].encode()):
+            with self.assertRaisesRegex(camera_files.FileError, "not a .cube file"):
+                color_table.send(files, bad)
+        for look in color_table.LOOKS:
+            color_table.send(files, color_table.cube(look).encode())     # several buffers long
+            self.assertEqual(self.cam.get("ColorTableLoaded"), 1)
+        lines = color_table.cube("neutral", 3).splitlines()
+        self.assertEqual((lines[2:4], len(lines)), (["0.000000 0.000000 0.000000", "0.500000 0.000000 0.000000"], 29))
+
+    def test_viewer_look(self):
+        self.cam.release()
+        cam = viewer.Camera("127.0.0.1", PORT, 1500)
+        try:
+            cam.set_controls(dict(sharpness=40, tone=500, defects=1, metering=2))
+            look = cam.state()["controls"]["look"]
+            self.assertEqual((look["sharpness"], look["tone"], look["defects"], look["metering"]),
+                             (40, 100, 1, 2))
+            cam.set_color_table(color_table.cube("sepia").encode())
+            look = cam.state()["controls"]["look"]
+            self.assertEqual((look["color_table"], look["color_table_loaded"]), (1, 1))
+            cam.set_controls(dict(sharpness=0, tone=0, defects=0, metering=0, color_table=0))
+
+            # A camera from before these settings keeps the others.
+            read_regs = cam.gvcp.read_regs
+
+            def old(*addresses):
+                if max(addresses) >= gev.REG["DEFECT_CORRECTION"]:
+                    raise gev.GevError(gev.INVALID_ADDRESS, "READREG")
+                return read_regs(*addresses)
+            cam.gvcp.read_regs = old
+            cam.read_controls()
+            self.assertIsNone(cam.controls["look"])
+            self.assertEqual(cam.controls["ae_target"], 110)
+        finally:
+            cam.close()
+            self.cam.take_control()
+
     def test_files_without_an_update_service(self):
         """The camera says so before a package is sent. The rest is in test_camera_update.py."""
         with self.assertRaisesRegex(firmware.FirmwareError, "without its update service"):
-            firmware.read_status(firmware.Files(self.cam))
-        self.assertFalse(firmware.Files(self.cam).open(firmware.FIRMWARE_UPDATE, firmware.MODE_WRITE))
+            firmware.read_status(camera_files.Files(self.cam))
+        self.assertFalse(camera_files.Files(self.cam).open(camera_files.FIRMWARE_UPDATE,
+                                                           camera_files.MODE_WRITE))
         data = bytes(range(256)) * 8                       # several packets
         self.cam.write_mem(gev.REG["FILE_BUFFER"], data)
         self.assertEqual(self.cam.read_mem(gev.REG["FILE_BUFFER"], len(data)), data)

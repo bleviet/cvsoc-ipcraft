@@ -28,8 +28,9 @@
 #include "update_service.h"
 #include "util.h"
 
+#define VIGNETTING_FILE "/var/lib/camd-vignetting.txt"
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
-#define CAMD_VERSION "0.5.1"
+#define CAMD_VERSION "0.6.0"
 #endif
 #define UPDATE_SOCKET_DEFAULT "/run/camera_update.sock"
 
@@ -76,6 +77,8 @@ static void usage(const char *argv0)
             "               auto white balance off; e.g. 1.13,1.57)\n"
             "  --focus      log a focus measure once a second (turn the lens\n"
             "               until it peaks)\n"
+            "  --vignetting FILE  where the measurement of the lens is kept\n"
+            "               (default " VIGNETTING_FILE ")\n"
             "  --hdmi-linear  HDMI shows the raw linear values (no black level\n"
             "               or sRGB curve)\n"
             "  --hdmi MODE  HDMI preview: color (default), grey or bars\n"
@@ -113,6 +116,7 @@ int main(int argc, char **argv)
         { "dout-slew", required_argument, NULL, 'd' },
         { "sensor-reg", required_argument, NULL, 'R' },
         { "update-socket", required_argument, NULL, 'U' },
+        { "vignetting", required_argument, NULL, 'V' },
         { "help", no_argument, NULL, 'h' },
         { 0 },
     };
@@ -134,6 +138,7 @@ int main(int argc, char **argv)
     struct sensor_opts sensor = {
         .controls = SENSOR_CONTROLS_DEFAULT,
         .dout_slew = -1,
+        .vignetting_path = VIGNETTING_FILE,
     };
     char *regs[64];
     int nregs = 0;
@@ -185,6 +190,7 @@ int main(int argc, char **argv)
         case 'P': id.max_packet_size = (uint32_t)atoi(optarg); break;
         case 's': id.serial = optarg; break;
         case 'U': id.update_socket = optarg; break;
+        case 'V': sensor.vignetting_path = optarg; break;
         case 'v': verbose = 1; break;
         default:  usage(argv[0]); return 2;
         }

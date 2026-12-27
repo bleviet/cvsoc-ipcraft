@@ -31,10 +31,12 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import color_table
 import console
 import firmware
 import genicam
 import gev
+from camera_files import FileError, Files
 
 HERE = pathlib.Path(__file__).resolve().parent
 FILES = {                                  # all that the page can load
@@ -59,8 +61,18 @@ CONTROLS = {
     "hdmi_mode": ("HdmiMode", 0, 2), "hdmi_linear": ("HdmiLinear", 0, 1),
     "hdmi_mirror": ("HdmiMirror", 0, 1), "focus_aid": ("FocusAid", 0, 1),
 }
+# The same for what the camera has from version 0.6.0 on
+LOOK_CONTROLS = {
+    "metering": ("ExposureAutoMetering", 0, 2), "wb_method": ("BalanceWhiteAutoMethod", 0, 1),
+    "sharpness": ("Sharpness", 0, 100), "tone": ("ToneMapping", 0, 100),
+    "defects": ("DefectCorrection", 0, 1), "vignetting": ("VignettingCorrection", 0, 1),
+    "vignetting_calibrate": ("VignettingCalibrate", 0, 1), "color_table": ("ColorTable", 0, 1),
+}
 CONTROL_INFO = dict(exposure_max_us="EXPOSURE_TIME_MAX", focus="FOCUS_MEASURE",
                     pixel_clock_hz="SENSOR_PIXEL_CLOCK")
+LOOK_INFO = dict(kelvin="COLOR_TEMPERATURE", defect_pixels="DEFECT_PIXELS",
+                 vignetting_status="VIGNETTING_STATUS", color_table_loaded="COLOR_TABLE_LOADED")
+REGISTER_TYPES = dict({reg: kind for reg, kind, _ in gev.FEATURES.values()}, EXPOSURE_TIME_MAX=float)
 LOG_LENGTH = 200
 CONSOLE_WAIT = 10           # seconds that a request waits for output of the console
 SEARCH_PAUSE = 2.0          # seconds between two tries to reach the camera
@@ -201,24 +213,28 @@ class Camera:
 
     def read_controls(self):
         """The automatics change some of them all the time."""
-        features = [gev.FEATURES[f] for f, _, _ in CONTROLS.values()] + \
-                   [(r, float, "") for r in CONTROL_INFO.values()]
+        controls = self.read_group(CONTROLS, CONTROL_INFO)
+        look = self.read_group(LOOK_CONTROLS, LOOK_INFO) if controls else None
+        self.controls = controls and dict(controls, look=look)
+
+    def read_group(self, controls, info):
+        """Their values, or None: this version of camd does not have them."""
+        names = dict({k: gev.FEATURES[f][0] for k, (f, _, _) in controls.items()}, **info)
         try:
             with self.lock:
-                values = self.gvcp.read_regs(*(gev.REG[reg] for reg, _, _ in features))
+                values = self.gvcp.read_regs(*(gev.REG[n] for n in names.values()))
         except gev.GevError as e:
             if e.status != gev.INVALID_ADDRESS:
                 raise
-            self.controls = None               # camd from before these registers
-            return
-        self.controls = {key: as_float(v) if kind is float else v for key, v, (_, kind, _)
-                         in zip([*CONTROLS, *CONTROL_INFO], values, features)}
+            return None
+        return {key: as_float(v) if REGISTER_TYPES[name] is float else v
+                for (key, name), v in zip(names.items(), values)}
 
     def set_controls(self, new):
         """Settings of the sensor and the monitor, while the stream goes on."""
         with self.lock:
             try:
-                for key, (feature, low, high) in CONTROLS.items():
+                for key, (feature, low, high) in {**CONTROLS, **LOOK_CONTROLS}.items():
                     if new.get(key) is None:
                         continue
                     if high is None:
@@ -226,6 +242,11 @@ class Camera:
                     self.gvcp.set(feature, max(low, min(float(new[key]), high)))
             finally:
                 self.read_controls()
+
+    def set_color_table(self, cube):
+        """Send a .cube file and use it."""
+        color_table.send(Files(self.gvcp, self.lock), cube)
+        self.set_controls(dict(color_table=1))
 
     def registers(self):
         """The FPGA cores with the values of their registers; [] if the camera shows none."""
@@ -580,6 +601,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.post_firmware(self.path.rpartition("/")[2])
         if self.path.startswith("/api/console/"):
             return self.post_console(self.path.rpartition("/")[2])
+        if self.path == "/api/color-table":
+            return self.post_color_table()
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
             if self.path == "/api/start":
@@ -622,6 +645,20 @@ class Handler(BaseHTTPRequestHandler):
             self.reply_json(self.console.state())
         except (console.ConsoleError, ValueError, AttributeError) as e:
             self.reply_json(dict(self.console.state(), error=str(e)), 400)
+
+    def post_color_table(self):
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 <= size <= color_table.MAX_SIZE:
+                self.close_connection = True   # it stays unread
+                raise FileError("this file is too large for a color table")
+            cube = self.rfile.read(size)
+            self.camera().set_color_table(cube)
+            self.reply_json(self.state())
+        except (FileError, ValueError, gev.GevError) as e:
+            self.reply_json(self.state(error=str(e)), 400)
+        except OSError:
+            self.reply_json(self.state(error="the camera does not answer"), 504)
 
     def post_firmware(self, action):
         if not self.link.camera:

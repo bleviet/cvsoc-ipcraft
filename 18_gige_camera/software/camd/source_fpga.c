@@ -50,10 +50,14 @@
 #include "cam_frame_writer_regs.h"
 #include "columns.h"
 #include "hdmi_preview_regs.h"
+#include "image_enhance_regs.h"
 #include "mt9p001.h"
+#include "pipeline.h"
+#include "sensor_correction_regs.h"
 #include "source.h"
 #include "temporal_denoise_regs.h"
 #include "util.h"
+#include "white.h"
 
 #define LW_BRIDGE_BASE   0xFF200000u
 #define FPGAMGR_BASE     0xFF706000u
@@ -66,8 +70,8 @@
 #define FABRIC_CLK_HZ    50000000u
 #define SAMPLE_CLK_HZ    96e6            /* cam_pll outclk0: samples the pixel bus on both edges */
 #define XCLKIN_HZ        24e6            /* cam_pll outclk1 */
-#define CAM_ID           0x43564334u     /* "CVC4": bitstream with the ISP */
-#define CAM_ID_M2        0x43564332u
+#define CAM_ID           0x43564335u     /* "CVC5": with sensor_correction and image_enhance */
+#define CAM_ID_FAMILY    0x43564300u     /* "CVC" and a version */
 #define FRAME_TIMEOUT_NS 2000000000ull
 
 /* Registers as an index into an array of words. The offsets come from the
@@ -169,6 +173,7 @@ enum {
 
 /* Auto exposure */
 #define AE_CELLS            4096        /* 2x2 cells sampled per frame */
+#define BALANCE_DEAD_BAND   0.03        /* smaller changes of the white balance do not show */
 /* Frames until a change is fully visible, measured: the I2C transfer takes 5 ms, longer than
  * the pause between two frames, so the sensor takes the values at the start of the frame
  * after next. A new exposure time needs one more, because its rows are already exposing. */
@@ -214,6 +219,12 @@ struct fpga {
     pthread_mutex_t shared_lock;
     struct sensor_controls shared;
     double    shared_focus;
+    struct sensor_info shared_info;     /* color temperature, defects, calibration */
+    struct color_table shared_table;
+    int       table_new;                /* shared_table waits for the stream thread */
+    uint32_t  shared_histogram[AE_BINS];
+    uint64_t  histogram_asked_ns;       /* by a client, last time */
+    uint32_t  client_histogram[AE_BINS];        /* of the GVCP thread alone */
     struct capture_counters count0;     /* when camd started */
     uint32_t  shutter;                  /* last exposure time written, in the sensor's unit */
     uint32_t  ae_next;                  /* FRAME_COUNT of the next frame to measure */
@@ -221,6 +232,9 @@ struct fpga {
     uint64_t  ae_log_ns;
     uint64_t  focus_ns;
     double    focus_best;
+
+    struct pipeline pipeline;           /* sensor_correction, image_enhance */
+    uint64_t  publish_ns;
 
     /* HDMI */
     int       hdmi;                     /* hdmi_preview present */
@@ -362,7 +376,7 @@ static volatile uint32_t *open_csr(uint32_t sensor_width)
     if (id != CAM_ID) {
         fprintf(stderr, "camd: no cam_frame_writer at 0x%08x (ID 0x%08x%s)\n",
                 LW_BRIDGE_BASE, id,
-                id == CAM_ID_M2 ? ", a bitstream without the image pipeline: load the new cam.rbf" : "");
+                (id & ~0xFFu) == CAM_ID_FAMILY ? ", another version: load the cam.rbf of this camd" : "");
         goto fail;
     }
     w = csr[CSR_SENSOR_WIDTH];
@@ -1014,6 +1028,7 @@ static void isp_set_gains(struct fpga *f, const struct mt9p001_regs *r)
     }
     f->csr[CSR_ISP_BLACK] = ISP_BLACK;
     f->csr[CSR_ISP_COMMIT] = 1;                       /* all together, at a frame start */
+    pipeline_set_gains(&f->pipeline, f->ctl.gain, got[0] / got[1], got[2] / got[1]);
 }
 
 /*
@@ -1218,12 +1233,32 @@ static int measure_columns(struct fpga *f, struct mt9p001_mode m)
     return 0;
 }
 
+/* What the two cores around the white balance and behind the binning get. */
+static struct pipeline_image pipeline_image(const struct fpga *f, const struct image_cfg *img)
+{
+    uint32_t db = digital_binning(img), scale = db * (img->binning ? img->binning : 1);
+    struct pipeline_image p = {
+        .window = {
+            .left = img->offset_x * scale, .top = img->offset_y * scale,
+            .width = img->width * scale, .height = img->height * scale,
+            .sensor_width = f->sensor_width, .sensor_height = f->sensor_height,
+        },
+        .raw_width = img->width * db, .raw_height = img->height * db,
+        .width = img->width, .height = img->height,
+    };
+
+    /* A few rows less with 4x binning are no problem. */
+    p.whole = p.window.width >= 0.98 * f->sensor_width && p.window.height >= 0.98 * f->sensor_height;
+    return p;
+}
+
 static int start_writer(struct fpga *f, const struct image_cfg *img)
 {
     uint32_t db = digital_binning(img), log2 = db == 4 ? 2 : db == 2 ? 1 : 0;
     uint32_t average = denoise_size(f, img), room = f->fb_size - average;
 
     stop_writer(f);
+    pipeline_stop(&f->pipeline);
     f->csr[DENOISE_CTRL] = 0;
     f->timeout_ns = FRAME_TIMEOUT_NS;
     /* As many buffers as fit, each one image long. */
@@ -1257,6 +1292,11 @@ static int start_writer(struct fpga *f, const struct image_cfg *img)
         isp_load_matrix(f, (int)img->color_correction);
         isp_load_gamma(f, (int)img->srgb);
         isp_set_gains(f, &r);
+        {
+            struct pipeline_image p = pipeline_image(f, img);
+
+            pipeline_start(&f->pipeline, &p, &f->ctl.look);
+        }
         f->csr[CSR_ISP_CTRL] = isp_format(img) | log2 << 4;
         if (average) {
             f->csr[DENOISE_BASE_ADDR] = f->fb_base + room;
@@ -1388,6 +1428,59 @@ static void controls_publish(struct fpga *f)
     pthread_mutex_unlock(&f->shared_lock);
 }
 
+/* The results of the pipeline, for clients. A few times a second is enough. */
+#define PUBLISH_NS      200000000ull
+#define HISTOGRAM_NS    3000000000ull   /* go on for so long after a client has asked */
+
+static void pipeline_publish(struct fpga *f)
+{
+    static struct ae_histogram h;                     /* only the stream thread is here */
+    uint64_t now = now_ns();
+    int asked, have = 0;
+
+    if (now - f->publish_ns < PUBLISH_NS)
+        return;
+    f->publish_ns = now;
+    pthread_mutex_lock(&f->shared_lock);
+    asked = f->histogram_asked_ns && now - f->histogram_asked_ns < HISTOGRAM_NS;
+    pthread_mutex_unlock(&f->shared_lock);
+    if (asked)
+        have = pipeline_histogram(&f->pipeline, &h) == 0;
+
+    pthread_mutex_lock(&f->shared_lock);
+    f->shared_info.kelvin = white_kelvin(1.0 / f->ctl.wb_red, 1.0 / f->ctl.wb_blue, NULL);
+    f->shared_info.defects = pipeline_defects(&f->pipeline);
+    /* A request that controls_take has not seen yet */
+    f->shared_info.calibration = f->shared.calibrate != f->ctl.calibrate ? CALIBRATION_RUNNING :
+                                 f->pipeline.calibration;
+    if (have)
+        memcpy(f->shared_histogram, h.image, sizeof(h.image));
+    pthread_mutex_unlock(&f->shared_lock);
+}
+
+static uint32_t fpga_histogram(struct frame_source *src, unsigned bin)
+{
+    struct fpga *f = src->priv;
+
+    if (bin == 0) {
+        pthread_mutex_lock(&f->shared_lock);
+        memcpy(f->client_histogram, f->shared_histogram, sizeof(f->client_histogram));
+        f->histogram_asked_ns = now_ns();
+        pthread_mutex_unlock(&f->shared_lock);
+    }
+    return f->client_histogram[bin];
+}
+
+static void fpga_set_color_table(struct frame_source *src, const struct color_table *table)
+{
+    struct fpga *f = src->priv;
+
+    pthread_mutex_lock(&f->shared_lock);
+    f->shared_table = *table;
+    f->table_new = 1;
+    pthread_mutex_unlock(&f->shared_lock);
+}
+
 /* Take over what a client has set since the last frame. */
 static void controls_take(struct fpga *f)
 {
@@ -1395,14 +1488,22 @@ static void controls_take(struct fpga *f)
 
     pthread_mutex_lock(&f->shared_lock);
     new = f->shared;
+    if (f->table_new)
+        pipeline_set_table(&f->pipeline, &f->shared_table);
+    f->table_new = 0;
     pthread_mutex_unlock(&f->shared_lock);
     f->ctl = new;
+
+    pipeline_set_look(&f->pipeline, &new.look);
+    if (new.calibrate != old.calibrate)
+        pipeline_calibrate(&f->pipeline);
 
     if (new.hdmi_mode != old.hdmi_mode || new.hdmi_linear != old.hdmi_linear ||
         new.hdmi_mirror != old.hdmi_mirror)
         hdmi_control(f);
     if (new.auto_exposure != old.auto_exposure || new.auto_wb != old.auto_wb ||
-        new.ae_target != old.ae_target)
+        new.ae_target != old.ae_target || new.metering != old.metering ||
+        new.balance_method != old.balance_method)
         f->ae_moving = new.auto_exposure || new.auto_wb;
     if (new.focus != old.focus)
         f->focus_best = 0.0;
@@ -1424,6 +1525,9 @@ static void fpga_get_controls(struct frame_source *src, const struct image_cfg *
 
     pthread_mutex_lock(&f->shared_lock);
     *ctl = f->shared;
+    *info = f->shared_info;
+    if (f->shared.calibrate != f->ctl.calibrate)
+        info->calibration = CALIBRATION_RUNNING;
     info->focus = f->shared_focus;
     pthread_mutex_unlock(&f->shared_lock);
     if (!f->sensor)
@@ -1442,6 +1546,27 @@ static void fpga_set_controls(struct frame_source *src, const struct sensor_cont
     pthread_mutex_lock(&f->shared_lock);
     f->shared = *ctl;
     pthread_mutex_unlock(&f->shared_lock);
+}
+
+/* White balance from the zones. They show the colors before the white balance, so
+ * the result does not depend on the ratios in use. */
+static int balance_by_zones(struct fpga *f)
+{
+    static struct zone zones[ZONES_Y][ZONES_X];       /* only the stream thread is here */
+    double red, blue;
+
+    if (pipeline_zones(&f->pipeline, zones) < 0 ||
+        !white_zones((const struct zone (*)[ZONES_X])zones, f->pipeline.gain_red, f->pipeline.gain_blue,
+                     &red, &blue))
+        return 0;
+    red = fmin(fmax(red, BALANCE_RATIO_MIN), BALANCE_RATIO_MAX);
+    blue = fmin(fmax(blue, BALANCE_RATIO_MIN), BALANCE_RATIO_MAX);
+    if (fabs(red / f->ctl.wb_red - 1.0) < BALANCE_DEAD_BAND &&
+        fabs(blue / f->ctl.wb_blue - 1.0) < BALANCE_DEAD_BAND)
+        return 0;
+    f->ctl.wb_red = red;
+    f->ctl.wb_blue = blue;
+    return 1;
 }
 
 /* Auto exposure and white balance: take the pipeline's statistics of the
@@ -1468,6 +1593,13 @@ static void ae_run(struct fpga *f)
         return;
     if (isp_stats(f, img, &s) < 0)
         return;
+    if (f->ctl.auto_exposure && f->ctl.metering != AE_METER_AVERAGE) {
+        static struct ae_histogram h;                 /* only the stream thread is here */
+
+        if (pipeline_histogram(&f->pipeline, &h) < 0)
+            return;
+        ae_meter((enum ae_metering)f->ctl.metering, &h, f->ctl.ae_target, &s);
+    }
 
     /* The longest exposure is the frame time at the current frame rate. */
     m = sensor_mode(f, img);
@@ -1481,7 +1613,9 @@ static void ae_run(struct fpga *f)
         set.exposure_us = l.exposure_max_us;          /* frame rate went up */
 
     changed = f->ctl.auto_exposure && ae_step(&l, &s, &set);
-    if (f->ctl.auto_wb)
+    if (f->ctl.auto_wb && f->ctl.balance_method == BALANCE_ZONES)
+        changed |= balance_by_zones(f);
+    else if (f->ctl.auto_wb)
         changed |= awb_step(&s, &f->ctl.wb_red, &f->ctl.wb_blue);
     if (changed) {
         f->ctl.exposure_us = set.exposure_us;
@@ -1541,7 +1675,9 @@ static const uint8_t *fpga_next(struct frame_source *src, const struct image_cfg
     if (count - f->last_count > 1 && f->last_count != 0)
         f->overruns += count - f->last_count - 1;   /* frames skipped by the streamer */
     f->last_count = count;
+    pipeline_frame(&f->pipeline);
     ae_run(f);
+    pipeline_publish(f);
     focus_run(src);
     return f->fb + (size_t)((status >> 8) & 0xF) * f->stride;
 }
@@ -1562,7 +1698,9 @@ static void fpga_preview(struct frame_source *src, const struct image_cfg *img)
         p.pixel_format = PFNC_RGB8;
     if (!f->running || !same_cfg(&f->applied, &p))
         start_writer(f, &p);
+    pipeline_frame(&f->pipeline);
     ae_run(f);
+    pipeline_publish(f);
     focus_run(src);
 }
 
@@ -1626,6 +1764,8 @@ static int fpga_read_register(struct frame_source *src, uint32_t offset, uint32_
         { 0, CAM_FRAME_WRITER_SPAN },
         { HDMI_BASE, HDMI_PREVIEW_SPAN },
         { DENOISE_BASE, TEMPORAL_DENOISE_SPAN },
+        { CORRECT_BASE, SENSOR_CORRECTION_SPAN },
+        { ENHANCE_BASE, IMAGE_ENHANCE_SPAN },
     };
     const struct fpga *f = src->priv;
 
@@ -1704,7 +1844,7 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         goto fail;
 
     f->csr = open_csr(sensor_width);
-    if (!f->csr)
+    if (!f->csr || pipeline_init(&f->pipeline, f->csr, opts->vignetting_path) < 0)
         goto fail;
 
     f->fb_base = fb_base;
@@ -1759,7 +1899,8 @@ struct frame_source *source_fpga_open(uint32_t sensor_width, uint32_t sensor_hei
         .poll = fpga_poll, .prepare = fpga_prepare,
         .max_frame_rate = fpga_max_frame_rate, .counters = fpga_counters,
         .get_controls = fpga_get_controls, .set_controls = fpga_set_controls,
-        .read_fpga = fpga_read_register,
+        .read_fpga = fpga_read_register, .histogram = fpga_histogram,
+        .set_color_table = fpga_set_color_table,
         .close = fpga_close, .has_sensor = f->sensor, .rgb_needs_sensor = 1, .priv = f,
     };
     fprintf(stderr, "camd: FPGA source, %u MB of frame buffers at 0x%08x, %s\n",
