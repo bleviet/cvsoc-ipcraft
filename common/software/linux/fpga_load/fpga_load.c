@@ -5,6 +5,7 @@
 #include <linux/kernel.h>
 #include <linux/io.h>
 #include <linux/delay.h>
+#include <linux/jiffies.h>
 #include <linux/firmware.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
@@ -114,6 +115,7 @@ static int __init fpga_load_init(void)
     struct platform_device *pdev;
     struct device *dev;
     u32 ctrl, msel, gpio;
+    unsigned long deadline;
     const u32 *buf32;
     size_t count, i, n;
     int ret, state;
@@ -204,11 +206,13 @@ static int __init fpga_load_init(void)
     release_firmware(fw);
     pr_info("fpga_load: write done, polling CONF_DONE (5s max, AXICFGEN=1)...\n");
 
-    /* Step 7: Poll GPIO_EXT for CONF_DONE (AXICFGEN must remain set!) */
-    for (i = 0; i < 5000; i++) {
+    /* Step 7: Poll GPIO_EXT for CONF_DONE (AXICFGEN must remain set!). Until a time, not a
+     * number of steps: msleep(1) takes up to 30 ms here. */
+    deadline = jiffies + msecs_to_jiffies(5000);
+    while (time_before(jiffies, deadline)) {
         gpio = mgr_rd(base, FPGAMGR_GPIO_EXT);
         if (gpio & MON_CONF_DONE) {
-            pr_info("fpga_load: CONF_DONE! gpio=0x%08X at i=%zu\n", gpio, i);
+            pr_info("fpga_load: CONF_DONE! gpio=0x%08X\n", gpio);
             break;
         }
         if (gpio & MON_CRC_ERROR) {
