@@ -1,7 +1,7 @@
 # program.mk - build a Linux program that uses the cores in the FPGA.
 #
 # Its Makefile sets PROGRAM, SOURCES and CORES, if needed PROGRAM_CPPFLAGS for more
-# include folders and macros, and includes this file. The same
+# include folders and macros and LDLIBS for libraries, and includes this file. The same
 # Makefile is used on the PC (`make`: CC=gcc), in the tools container
 # (CC=arm-linux-gnueabihf-gcc) and by Buildroot, which passes REPO_ROOT because
 # it builds a copy of the sources.
@@ -25,4 +25,4 @@ all: $(OUT)/$(PROGRAM)
 
 $(OUT)/$(PROGRAM): $(SOURCES) $(LIBRARY) $(wildcard *.h $(LINUX_LIB)/*.h $(REPO_ROOT)/ip/*/sw/*.h)
 	mkdir -p $(OUT)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LIBRARY)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(SOURCES) $(LIBRARY) $(LDLIBS)

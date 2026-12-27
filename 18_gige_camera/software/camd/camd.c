@@ -31,6 +31,7 @@
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
 #define CAMD_VERSION "0.5.0"
 #endif
+#define UPDATE_SOCKET_DEFAULT "/run/camera_update.sock"
 
 extern const unsigned char camd_xml_start[], camd_xml_end[];
 

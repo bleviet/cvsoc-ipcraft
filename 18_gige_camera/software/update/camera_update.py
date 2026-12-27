@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import pathlib
-import re
 import signal
 import subprocess
 import sys
@@ -25,11 +24,10 @@ import threading
 import time
 
 import gev
-from firmware_update import local_server
+from firmware_update import board, local_server
 from firmware_update.signature import PublicKey
 from firmware_update.slots import Health, Product, SlotManager
 
-FIRMWARE_PATH = "/sys/module/firmware_class/parameters/path"    # where the kernel looks first
 READY = b"GVCP on UDP"                                          # camd's last line at its start
 MTU = 3796                                                      # the most the board can send
 OTHERS = ("/etc/init.d/S4*led*", "/etc/init.d/S50ota_daemon")   # they use the FPGA, too
@@ -44,10 +42,7 @@ class CameraProduct(Product):
         self.root, self.log, self.port, self.camd_args = root, log, port, list(camd_args)
         self.process = None
 
-    @staticmethod
-    def run(*command, timeout=90) -> tuple:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
-        return result.returncode == 0, (result.stdout + result.stderr).strip()
+    run = staticmethod(board.run)
 
     # ── Stop, load, start ────────────────────────────────────────────────────
     def stop(self):
@@ -83,23 +78,7 @@ class CameraProduct(Product):
         return False, "no camd that can stop the cores in the FPGA"
 
     def load_fpga(self, folder):
-        """The name for the kernel has the slot in it: if it does not find a file there, it
-        looks for the same name in /lib/firmware, and that has a de10_nano.rbf, too."""
-        root, slot = os.path.split(os.path.abspath(folder))
-        if not os.path.isfile(f"{folder}/de10_nano.rbf"):
-            return False, f"{slot} has no design"
-        before = pathlib.Path(FIRMWARE_PATH).read_text().strip()
-        pathlib.Path(FIRMWARE_PATH).write_text(root)
-        try:
-            design = f"firmware={slot}/de10_nano.rbf"
-            self.run("rmmod", "fpga_load")
-            if os.path.exists(f"{folder}/fpga_load.ko"):
-                loaded, message = self.run("insmod", f"{folder}/fpga_load.ko", design)
-                if loaded or not re.search("invalid module format|unknown symbol", message, re.I):
-                    return loaded, message     # else it does not fit the kernel of the board
-            return self.run("modprobe", "fpga_load", design)
-        finally:
-            pathlib.Path(FIRMWARE_PATH).write_text(before or "\n")
+        return board.load_design(folder)
 
     def start(self, folder):
         notes = [self._load_driver(folder), self._set_mtu()]
@@ -123,22 +102,9 @@ class CameraProduct(Product):
             done, message = self.run("ip", "link", "set", "eth0", "mtu", str(size))
         return "" if done else f"small packets only: {message}"
 
-    def _start_camd(self, command, timeout=60):
-        with open(self.log, "wb") as log:
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log,
-                                       stderr=log, start_new_session=True)
-        self.process = process
-        deadline = time.monotonic() + timeout  # over a cable it looks for a pixel clock first
-        while time.monotonic() < deadline:
-            ended = process.poll()             # before the log, so that the log is complete
-            text = pathlib.Path(self.log).read_bytes()
-            if ended is not None:
-                last = text.decode(errors="replace").strip().splitlines()[-1:]
-                return False, f"camd ended with {ended}: {' '.join(last)}"
-            if READY in text:
-                return True, "camd started"
-            time.sleep(0.2)
-        return False, "camd does not get ready"
+    def _start_camd(self, command, timeout=60):      # over a cable it looks for a pixel clock first
+        self.process, started, message = board.start_program(command, self.log, READY, timeout)
+        return started, message
 
     # ── Does it work? ────────────────────────────────────────────────────────
     def check_health(self, patience=5.0):

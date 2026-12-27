@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the update library with a product that exists only here (make test)."""
 
+import hashlib
 import io
 import json
 import logging
@@ -270,6 +271,13 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual((result["status"], result["failed_stage"]), ("rejected", "stop"))
         self.assertNotIn("load", self.product.log)             # that would hang the board
         self.assertRuns("1.0.0")
+
+    def test_only_the_package_that_was_meant(self):
+        package = self.package()
+        result = self.mgr.apply(package, hashlib.sha256(b"another one").hexdigest())
+        self.assertEqual((result["status"], result["failed_stage"]), ("rejected", "package"))
+        self.assertRuns("1.0.0")
+        self.assertEqual(self.mgr.apply(package, hashlib.sha256(package).hexdigest())["status"], "committed")
 
     def test_one_update_at_a_time(self):
         inside, go_on = threading.Event(), threading.Event()

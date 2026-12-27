@@ -9,6 +9,7 @@ shown that it works. Until then a power cut or a failure at any point leads back
 version, whose files are not touched.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -216,13 +217,14 @@ class SlotManager:
         return dict(self._result("started", steps), ok=True, **health.details)
 
     # ── Update ───────────────────────────────────────────────────────────────
-    def apply(self, package: bytes) -> dict:
+    def apply(self, package: bytes, sha256: str = "") -> dict:
         """Install a package and start it. `status` of the result: "committed", "rejected"
-        (nothing was changed), "rolled_back" (it did not work) or "busy"."""
+        (nothing was changed), "rolled_back" (it did not work) or "busy". `sha256`: which
+        package is meant, if somebody else could have replaced it."""
         if not self.lock.acquire(blocking=False):
             return dict(self._result("busy", []), ok=False, reason="another update is under way")
         try:
-            result = self._apply(package)
+            result = self._apply(package, sha256)
             self.finished += 1
             self.last_result = dict(number=self.finished, **{k: result.get(k) for k in (
                 "status", "failed_stage", "reason", "active_version")})
@@ -231,12 +233,14 @@ class SlotManager:
             self.step = ""
             self.lock.release()
 
-    def _apply(self, package: bytes) -> dict:
+    def _apply(self, package: bytes, sha256: str) -> dict:
         steps = []
         active = self.state["active_slot"]
         standby = self.other(active)
         try:
             self._note(steps, "Checking signature and checksums")
+            if sha256 and hashlib.sha256(package).hexdigest() != sha256:
+                raise BundleError("package", "this is not the package that was meant")
             manifest, files = read_package(package, self.key, self.product)
             self._check_version(manifest["version"])
         except BundleError as exc:

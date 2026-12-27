@@ -23,9 +23,15 @@ service_start() {
 service_stop() {
     printf "Stopping %s: " "${NAME}"
     if [ -f "${PIDFILE}" ]; then
-        kill "$(cat "${PIDFILE}")" 2>/dev/null
+        pid="$(cat "${PIDFILE}")"
+        kill "${pid}" 2>/dev/null
         rm -f "${PIDFILE}"
-        sleep 1
+        # Some programs need a moment, for example to end others that they have started.
+        n=0
+        while kill -0 "${pid}" 2>/dev/null && [ "$n" -lt 15 ]; do
+            n=$((n + 1))
+            sleep 1
+        done
     fi
     echo "OK"
 }

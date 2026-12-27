@@ -110,7 +110,7 @@ static uint16_t install(struct file_access *f)
 {
     if (f->package == PACKAGE_REQUESTED)        /* the client did not get our ack */
         return GEV_STATUS_SUCCESS;
-    if (f->package != PACKAGE_WRITTEN || update_service_install(f->socket_path, f->package_path))
+    if (f->package != PACKAGE_WRITTEN || update_service_install(f->socket_path, f->package_path, NULL))
         return GEV_STATUS_ERROR;
     f->package = PACKAGE_REQUESTED;
     return GEV_STATUS_SUCCESS;

@@ -184,7 +184,7 @@ install-firmware: firmware build/update_key.json
 	rm -rf build/service && mkdir -p build/service/firmware_update
 	cp software/update/camera_update.py software/update/S60camera client/gev.py build/service/
 	cp build/update_key.json build/service/key.json
-	cp $(addprefix $(UPDATE_LIBRARY)/,__init__.py signature.py bundle.py slots.py local_server.py) build/service/firmware_update/
+	cp $(addprefix $(UPDATE_LIBRARY)/,__init__.py signature.py bundle.py slots.py local_server.py board.py) build/service/firmware_update/
 	tar -C build/service -cf - . | $(SSH) 'for s in /tmp/camera /opt/camera; do test ! -x $$s/S60camera || $$s/S60camera stop || exit 1; done; \
 	  mkdir -p $(FIRMWARE_DIR) && tar -C $(FIRMWARE_DIR) -xf - && chmod +x $(FIRMWARE_DIR)/S60camera $(FIRMWARE_DIR)/camera_update.py \
 	  $(if $(PERMANENT),&& ln -sf $(FIRMWARE_DIR)/S60camera /etc/init.d/S60camera) && $(FIRMWARE_DIR)/S60camera start'

@@ -11,7 +11,7 @@
 
 #include "update_service.h"
 
-/* Shorter than the patience of a GVCP client, which waits for its answer meanwhile. */
+/* Shorter than the patience of the program's own clients, who wait meanwhile. */
 #define TIMEOUT_US 300000
 
 static int send_request(const char *socket_path, const char *line)
@@ -52,10 +52,11 @@ int update_service_status(const char *socket_path, char *answer, size_t size)
     return n == 0 && len > 0 ? (int)len : -1;
 }
 
-int update_service_install(const char *socket_path, const char *package)
+int update_service_install(const char *socket_path, const char *package, const char *sha256)
 {
-    char line[256];
-    int n = snprintf(line, sizeof(line), "{\"command\": \"install\", \"package\": \"%s\"}\n", package);
+    char line[512];
+    int n = snprintf(line, sizeof(line), "{\"command\": \"install\", \"package\": \"%s\", \"sha256\": \"%s\"}\n",
+                     package, sha256 ? sha256 : "");
     int fd = n > 0 && n < (int)sizeof(line) ? send_request(socket_path, line) : -1;
 
     if (fd < 0)
