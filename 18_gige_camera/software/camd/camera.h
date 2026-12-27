@@ -162,7 +162,8 @@ struct sensor_controls {
 
 #define SENSOR_CONTROLS_DEFAULT { \
     .auto_exposure = 1, .exposure_us = 20000, .gain = 2.0, .ae_target = AE_TARGET_DEFAULT, \
-    .auto_wb = 1, .wb_red = 1.0, .wb_blue = 1.0 }
+    .auto_wb = 1, .wb_red = 1.0, .wb_blue = 1.0, \
+    .look = { .defect_correction = 1 } }
 
 /* What the source knows about its sensor. */
 struct sensor_info {

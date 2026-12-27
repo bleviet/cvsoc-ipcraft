@@ -169,14 +169,15 @@ description, and every GigE Vision client can read it from the camera.
 
 ### Corrections and look
 
-The FPGA can do more with an `RGB8` or `Mono8` image. All of it is off at first. The viewer has it in the tab **Look**:
+The FPGA can do more with an `RGB8` or `Mono8` image. Only the correction of defect pixels is on at first. The
+viewer has it in the tab **Look**:
 
 | Setting | What it does |
 |---|---|
 | Sharpness | makes edges stand out and leaves the noise alone |
 | Shadows | brightens the dark parts of the image, not the bright ones (local tone mapping) |
 | Color table | replaces every color as a `.cube` file says, the format of photo and film programs |
-| Defect pixels | replaces single pixels that shine or stay dark |
+| Defect pixels | replaces single pixels that shine or stay dark; most show with a long exposure and a high gain |
 | Dark corners | makes the corners as bright as the middle |
 
 For **Dark corners** the camera has to measure its lens once: hold an evenly lit white sheet of paper in front of it, so that it

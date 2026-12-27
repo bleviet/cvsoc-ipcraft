@@ -23,7 +23,8 @@ pixels per second, and none may hold the pixels back, because the sensor does no
 - **Everything that touches a pixel is VHDL, everything that happens once per image is C.** The FPGA measures zones, tiles and
   histograms, and multiplies, compares and looks up. camd computes the factors, the exposure and the tables from that.
   The C functions are pure and have unit tests (`test_look.c`); only `pipeline.c` knows the registers.
-- **Both cores start neutral.** An image is the same, bit for bit, as without them until a client switches something on.
+- **Both cores start neutral.** An image is the same, bit for bit, as without them until software switches something on.
+  From version 0.6.1 `camd` switches the defect correction on when it starts, because every sensor has such pixels.
 - **Smooth factors come from a mesh** of 16 x 12 cells, interpolated along both axes (`mesh_gain.vhd`). Vignetting and tone
   mapping share it. It has two banks, so an image never sees half of a new mesh.
 - **The color table is linear on both sides.** A small table before it puts the values on the sRGB scale, where 17 nodes per

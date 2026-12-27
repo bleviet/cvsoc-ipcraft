@@ -53,8 +53,8 @@ static uint32_t fake_histogram(struct frame_source *src, unsigned bin)
 
 static void test_look(struct camera *c, const struct sockaddr_in *peer)
 {
-    static const struct { uint32_t reg, max; } settings[] = {
-        { REG_DEFECT_CORRECTION, 1 }, { REG_VIGNETTING_CORRECTION, 1 }, { REG_COLOR_TABLE, 1 },
+    static const struct { uint32_t reg, max, start; } settings[] = {
+        { REG_DEFECT_CORRECTION, 1, 1 }, { REG_VIGNETTING_CORRECTION, 1 }, { REG_COLOR_TABLE, 1 },
         { REG_SHARPNESS, LOOK_MAX }, { REG_TONE_MAPPING, LOOK_MAX },
         { REG_EXPOSURE_METERING, AE_METER_HIGHLIGHTS }, { REG_BALANCE_METHOD, BALANCE_ZONES },
     };
@@ -63,14 +63,15 @@ static void test_look(struct camera *c, const struct sockaddr_in *peer)
                                         REG_HISTOGRAM, REG_HISTOGRAM + 4 * (AE_BINS - 1) };
     uint8_t b[8];
 
-    /* All start with 0: the image is as without them */
+    /* All but the defect correction start with 0: the image is as without them */
     for (size_t i = 0; i < sizeof(settings) / sizeof(settings[0]); i++) {
-        CHECK(cam_read(c, settings[i].reg, b, 4, peer) == GEV_STATUS_SUCCESS && get_be32(b) == 0);
+        CHECK(cam_read(c, settings[i].reg, b, 4, peer) == GEV_STATUS_SUCCESS &&
+              get_be32(b) == settings[i].start);
         CHECK(cam_write_reg(c, settings[i].reg, settings[i].max, peer) == GEV_STATUS_SUCCESS);
         CHECK(cam_read(c, settings[i].reg, b, 4, peer) == GEV_STATUS_SUCCESS &&
               get_be32(b) == settings[i].max);
         CHECK(cam_write_reg(c, settings[i].reg, settings[i].max + 1, peer) == GEV_STATUS_INVALID_PARAMETER);
-        CHECK(cam_write_reg(c, settings[i].reg, 0, peer) == GEV_STATUS_SUCCESS);
+        CHECK(cam_write_reg(c, settings[i].reg, settings[i].start, peer) == GEV_STATUS_SUCCESS);
     }
     CHECK(cam_write_reg(c, REG_VIGNETTING_CALIBRATE, 1, peer) == GEV_STATUS_SUCCESS);
     for (size_t i = 0; i < sizeof(results) / sizeof(results[0]); i++) {

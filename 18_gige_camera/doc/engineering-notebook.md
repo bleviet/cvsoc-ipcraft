@@ -799,7 +799,13 @@ the same, bit for bit. The tests of `cam_frame_writer` run with both cores in th
 - A color table that changes nothing changes nothing that could be measured (edges 0.05 of 3.6). Sending one takes 0.5 to 0.9 s.
 - `Sharpness` 30 makes edges 26 % stronger.
 - `ToneMapping` 50 makes a dark middle of the image about 1.5 times brighter, 100 1.9 times, and leaves bright corners as they are.
-- About 150 to 200 defect pixels at 71 ms exposure and a gain of 4.5.
+- Defect pixels at 71 ms exposure and a gain of 6: the raw image has 376 lasting pixels that are more than 20 of 255 steps brighter
+  than their neighbors on a monitor. The limit `DEFECT_OFFSET` decides how many remain: 267 with 256 (version 0.6.0), 21 with 96,
+  10 with 64 (now). With 64 about 700 pixels per image are replaced, 0.014 %; some of them are only noise. In the part that HDMI
+  shows (`RGB8`), 10 spots of more than 20 steps became 0. `BayerGR8` is not corrected, also not
+  on HDMI while a client receives it.
+- These pixels come from the sensor, not from the way to the FPGA: 378 of 5 million stayed at the same place, and their median
+  brightness follows the exposure (18 steps at 71 ms, 10 at 35 ms, 2 at 9 ms, 0 at 0.05 ms).
 
 | Metering, target 70 | Gain | White pixels |
 |---|---|---|

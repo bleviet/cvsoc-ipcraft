@@ -30,6 +30,11 @@
 #define NOISE_PER_GAIN      1.5
 #define NOISE_SLOPE         5           /* 2 % of the brightness */
 
+/* A defect lies this far outside its neighbors: 64 of 4095 is just visible in a dark part of the
+ * image. The sensor has hundreds of such pixels at a long exposure and a high gain. */
+#define DEFECT_OFFSET       64          /* 12-bit steps, and in addition ... */
+#define DEFECT_FACTOR       4           /* ... 4/16 of the neighbor */
+
 /* What counts as white: what a black body can look like, and this factor more */
 #define WHITE_MARGIN        1.5
 #define WHITE_LEVEL         96          /* 12-bit value of green */
@@ -90,6 +95,8 @@ static void correct_commit(struct pipeline *p)
                               C_FIELD(WHITE_BLUE_MAX, limit(blue * blue_high * WHITE_MARGIN, 4095));
         CORRECT(WHITE_LEVEL) = C_FIELD(WHITE_LEVEL_MIN, WHITE_LEVEL);
     }
+    CORRECT(DEFECT_LIMIT) = C_FIELD(DEFECT_LIMIT_OFFSET, DEFECT_OFFSET) |
+                            C_FIELD(DEFECT_LIMIT_FACTOR, DEFECT_FACTOR);
     CORRECT(CTRL) = C_FIELD(CTRL_DEFECTS, p->look.defect_correction) |
                     C_FIELD(CTRL_VIGNETTING, p->look.vignetting_correction &&
                                              p->vignetting.valid && !calibrating(p)) |

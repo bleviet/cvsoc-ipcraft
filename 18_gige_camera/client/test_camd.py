@@ -468,15 +468,16 @@ class CamdTest(unittest.TestCase):
             self.cam.take_control()
 
     def test_look_settings(self):
-        """All start as if they were not there, and take only their values."""
+        """All but the defect correction start as if they were not there, and all take only their values."""
         for name, limit in (("ExposureAutoMetering", 2), ("BalanceWhiteAutoMethod", 1),
                             ("Sharpness", 100), ("ToneMapping", 100), ("DefectCorrection", 1),
                             ("VignettingCorrection", 1), ("ColorTable", 1)):
-            self.assertEqual(self.cam.get(name), 0, name)
+            start = 1 if name == "DefectCorrection" else 0
+            self.assertEqual(self.cam.get(name), start, name)
             self.cam.set(name, limit)
             self.assertEqual(self.cam.get(name), limit, name)
             self.assertStatus(gev.INVALID_PARAMETER, self.cam.set, name, limit + 1)
-            self.cam.set(name, 0)
+            self.cam.set(name, start)
         for name in ("DefectPixels", "VignettingStatus", "ColorTableLoaded", "ColorTemperature"):
             self.cam.get(name)
             self.assertStatus(gev.WRITE_PROTECT, self.cam.set, name, 0)
@@ -505,7 +506,7 @@ class CamdTest(unittest.TestCase):
             cam.set_color_table(color_table.cube("sepia").encode())
             look = cam.state()["controls"]["look"]
             self.assertEqual((look["color_table"], look["color_table_loaded"]), (1, 1))
-            cam.set_controls(dict(sharpness=0, tone=0, defects=0, metering=0, color_table=0))
+            cam.set_controls(dict(sharpness=0, tone=0, defects=1, metering=0, color_table=0))
 
             # A camera from before these settings keeps the others.
             read_regs = cam.gvcp.read_regs
