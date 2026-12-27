@@ -25,6 +25,12 @@ pixels per second, and none may hold the pixels back, because the sensor does no
   The C functions are pure and have unit tests (`test_look.c`); only `pipeline.c` knows the registers.
 - **Both cores start neutral.** An image is the same, bit for bit, as without them until software switches something on.
   From version 0.6.1 `camd` switches the defect correction on when it starts, because every sensor has such pixels.
+- **A defect stands alone, a detail does not.** The usual rule compares a pixel with its 8 neighbors of the same color. It also
+  hits lines and text one pixel wide. Light comes through the lens, though, and reaches the direct neighbors, which have other
+  colors. If they rise in the same direction, the pixel stays (`KEEP_DETAIL`, from version 0.6.2).
+- **No table of known defects, no limit that follows the gain.** The rule leaves few visible defects, and a table would have to
+  be measured again when the sensor gets warmer or older. A limit that rises with the gain left more defects in the image, and
+  the noise that it spared was better replaced, too (numbers in the engineering notebook).
 - **Smooth factors come from a mesh** of 16 x 12 cells, interpolated along both axes (`mesh_gain.vhd`). Vignetting and tone
   mapping share it. It has two banks, so an image never sees half of a new mesh.
 - **The color table is linear on both sides.** A small table before it puts the values on the sRGB scale, where 17 nodes per

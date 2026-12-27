@@ -801,11 +801,31 @@ the same, bit for bit. The tests of `cam_frame_writer` run with both cores in th
 - `ToneMapping` 50 makes a dark middle of the image about 1.5 times brighter, 100 1.9 times, and leaves bright corners as they are.
 - Defect pixels at 71 ms exposure and a gain of 6: the raw image has 376 lasting pixels that are more than 20 of 255 steps brighter
   than their neighbors on a monitor. The limit `DEFECT_OFFSET` decides how many remain: 267 with 256 (version 0.6.0), 21 with 96,
-  10 with 64 (now). With 64 about 700 pixels per image are replaced, 0.014 %; some of them are only noise. In the part that HDMI
+  10 with 64 (version 0.6.1). With 64 about 700 pixels per image are replaced, 0.014 %; some of them are only noise. In the part that HDMI
   shows (`RGB8`), 10 spots of more than 20 steps became 0. `BayerGR8` is not corrected, also not
   on HDMI while a client receives it.
 - These pixels come from the sensor, not from the way to the FPGA: 378 of 5 million stayed at the same place, and their median
   brightness follows the exposure (18 steps at 71 ms, 10 at 35 ms, 2 at 9 ms, 0 at 0.05 ms).
+- Version 0.6.2 looks at the direct neighbors, too (`KEEP_DETAIL`), and has a factor of 3/16 instead of 4/16. Compared with a
+  model of the core on five raw images per setting. "Left" are known defects of more than 20 steps, "damaged" are pixels of a
+  computed chart with lines, dots and signs of 5 to 14 pixels, 1 pixel wide, that got wrong by more than 20 steps (307,200
+  pixels, blur 0.7 pixels, contrast 1:8, red and blue half as strong as green):
+
+  | Rule | Left at gain 2 | gain 8 | gain 32 | 20 ms, gain 16 | Damaged, bright lines | dark lines |
+  |---|---|---|---|---|---|---|
+  | 256 + 4/16 (0.6.0) | 22 of 44 | 107 of 190 | 136 of 283 | 75 of 116 | 2,475 | 397 |
+  | 64 + 4/16 (0.6.1) | 0 | 3 | 33 | 0 | 6,231 | 2,268 |
+  | 64 + 3/16, direct neighbors (0.6.2) | 0 | 9 | 22 | 12 | 2 | 0 |
+
+  The chart is computed: how sharp a real lens is decides how much of this can be seen.
+- On the board the FPGA counted as the model did on another image of the same scene: 382 and 358 pixels at gain 2, 4,843 and
+  4,804 at gain 8, 23,935 and 25,771 at gain 16 and 20 ms. The check takes 185 ALMs and no memory for lines: 9,371 ALMs, 349
+  memory blocks, 1.35 ns to spare. Still 14.0 images per second.
+- What did not help: a limit that rises with the gain (at gain 8, 64 finds 88 % of the visible spots, 128 finds 66 %, 256 finds
+  29 %); the closer green pixels as neighbors of a green one (the same within 1 %). The median of the 8 neighbors as the new
+  value is 20 % closer in flat areas and the same at edges, too little for a sorting network.
+- At a high gain most replaced pixels are noise, not defects: 11,000 to 21,000 of 5 million at gain 16 and 20 ms. Their mean
+  error falls from about 20 to 8 steps, so the image gets better.
 
 | Metering, target 70 | Gain | White pixels |
 |---|---|---|

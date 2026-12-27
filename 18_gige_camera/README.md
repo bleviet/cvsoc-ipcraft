@@ -177,7 +177,7 @@ viewer has it in the tab **Look**:
 | Sharpness | makes edges stand out and leaves the noise alone |
 | Shadows | brightens the dark parts of the image, not the bright ones (local tone mapping) |
 | Color table | replaces every color as a `.cube` file says, the format of photo and film programs |
-| Defect pixels | replaces single pixels that shine or stay dark; most show with a long exposure and a high gain |
+| Defect pixels | replaces single pixels that shine or stay dark, and leaves thin lines and small text alone; most show with a long exposure and a high gain |
 | Dark corners | makes the corners as bright as the middle |
 
 For **Dark corners** the camera has to measure its lens once: hold an evenly lit white sheet of paper in front of it, so that it

@@ -30,7 +30,7 @@
 
 #define VIGNETTING_FILE "/var/lib/camd-vignetting.txt"
 #ifndef CAMD_VERSION                    /* make firmware VERSION=... */
-#define CAMD_VERSION "0.6.1"
+#define CAMD_VERSION "0.6.2"
 #endif
 #define UPDATE_SOCKET_DEFAULT "/run/camera_update.sock"
 
