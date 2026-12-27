@@ -1,7 +1,8 @@
 --------------------------------------------------------------------------------
--- cam_frame_writer_sim: cam_frame_writer with temporal_denoise in its pixel path, as
--- in the FPGA. The ports of the first keep their names, those of the second start
--- with filter_. The filter is off after the reset.
+-- cam_frame_writer_sim: cam_frame_writer with the three cores in its pixel path, as in
+-- the FPGA: temporal_denoise, sensor_correction and image_enhance. The ports of the
+-- first keep their names, those of the others start with filter_, correct_ and
+-- enhance_. All three change nothing after the reset.
 --------------------------------------------------------------------------------
 
 library ieee;
@@ -72,7 +73,21 @@ entity cam_frame_writer_sim is
     filter_avw_byteenable : out std_logic_vector(7 downto 0);
     filter_avw_waitrequest        : in  std_logic := '1';
     filter_avw_writeresponsevalid : in  std_logic := '0';
-    filter_avw_response           : in  std_logic_vector(1 downto 0) := "00"
+    filter_avw_response           : in  std_logic_vector(1 downto 0) := "00";
+
+    correct_avs_address    : in  std_logic_vector(3 downto 0) := (others => '0');
+    correct_avs_read       : in  std_logic := '0';
+    correct_avs_write      : in  std_logic := '0';
+    correct_avs_byteenable : in  std_logic_vector(3 downto 0) := (others => '1');
+    correct_avs_writedata  : in  std_logic_vector(31 downto 0) := (others => '0');
+    correct_avs_readdata   : out std_logic_vector(31 downto 0);
+
+    enhance_avs_address    : in  std_logic_vector(4 downto 0) := (others => '0');
+    enhance_avs_read       : in  std_logic := '0';
+    enhance_avs_write      : in  std_logic := '0';
+    enhance_avs_byteenable : in  std_logic_vector(3 downto 0) := (others => '1');
+    enhance_avs_writedata  : in  std_logic_vector(31 downto 0) := (others => '0');
+    enhance_avs_readdata   : out std_logic_vector(31 downto 0)
   );
 end entity cam_frame_writer_sim;
 
@@ -83,6 +98,14 @@ architecture sim of cam_frame_writer_sim is
   signal raw_width, raw_lines, raw_data : std_logic_vector(11 downto 0);
   signal clean_valid, clean_sof, clean_eol, clean_done : std_logic;
   signal clean_data : std_logic_vector(11 downto 0);
+  signal linear_valid, linear_sof, linear_sat, linear_done : std_logic;
+  signal linear_width, linear_lines, linear_data : std_logic_vector(11 downto 0);
+  signal flat_valid, flat_sof, flat_sat, flat_xodd, flat_yodd, flat_done : std_logic;
+  signal flat_data : std_logic_vector(11 downto 0);
+  signal rgb_valid, rgb_sof, rgb_eol, rgb_done : std_logic;
+  signal rgb_width, rgb_lines, rgb_r, rgb_g, rgb_b : std_logic_vector(11 downto 0);
+  signal graded_valid, graded_sof, graded_eol, graded_done : std_logic;
+  signal graded_r, graded_g, graded_b : std_logic_vector(11 downto 0);
 
 begin
 
@@ -109,6 +132,16 @@ begin
       raw_valid => raw_valid, raw_data => raw_data, raw_done => raw_done,
       clean_valid => clean_valid, clean_data => clean_data, clean_sof => clean_sof,
       clean_eol => clean_eol, clean_done => clean_done,
+      linear_width => linear_width, linear_lines => linear_lines, linear_valid => linear_valid,
+      linear_sof => linear_sof, linear_sat => linear_sat, linear_data => linear_data,
+      linear_done => linear_done, flat_valid => flat_valid, flat_sof => flat_sof,
+      flat_sat => flat_sat, flat_xodd => flat_xodd, flat_yodd => flat_yodd,
+      flat_data => flat_data, flat_done => flat_done, rgb_width => rgb_width,
+      rgb_lines => rgb_lines, rgb_valid => rgb_valid, rgb_sof => rgb_sof, rgb_eol => rgb_eol,
+      rgb_r => rgb_r, rgb_g => rgb_g, rgb_b => rgb_b, rgb_done => rgb_done,
+      graded_valid => graded_valid, graded_sof => graded_sof, graded_eol => graded_eol,
+      graded_r => graded_r, graded_g => graded_g, graded_b => graded_b,
+      graded_done => graded_done,
       frame_addr => frame_addr, frame_width => frame_width, frame_height => frame_height,
       frame_format => frame_format, frame_valid => frame_valid
     );
@@ -133,6 +166,32 @@ begin
       raw_valid => raw_valid, raw_data => raw_data, raw_done => raw_done,
       clean_valid => clean_valid, clean_data => clean_data, clean_sof => clean_sof,
       clean_eol => clean_eol, clean_done => clean_done
+    );
+
+  correction : entity work.sensor_correction
+    port map (
+      clk => clk, rst => rst, pix_clk => pix_clk,
+      avs_address => correct_avs_address, avs_read => correct_avs_read,
+      avs_write => correct_avs_write, avs_byteenable => correct_avs_byteenable,
+      avs_writedata => correct_avs_writedata, avs_readdata => correct_avs_readdata,
+      linear_width => linear_width, linear_lines => linear_lines, linear_valid => linear_valid,
+      linear_sof => linear_sof, linear_sat => linear_sat, linear_data => linear_data,
+      linear_done => linear_done, flat_valid => flat_valid, flat_sof => flat_sof,
+      flat_sat => flat_sat, flat_xodd => flat_xodd, flat_yodd => flat_yodd,
+      flat_data => flat_data, flat_done => flat_done
+    );
+
+  enhancement : entity work.image_enhance
+    port map (
+      clk => clk, rst => rst, pix_clk => pix_clk,
+      avs_address => enhance_avs_address, avs_read => enhance_avs_read,
+      avs_write => enhance_avs_write, avs_byteenable => enhance_avs_byteenable,
+      avs_writedata => enhance_avs_writedata, avs_readdata => enhance_avs_readdata,
+      rgb_width => rgb_width, rgb_lines => rgb_lines, rgb_valid => rgb_valid,
+      rgb_sof => rgb_sof, rgb_eol => rgb_eol, rgb_r => rgb_r, rgb_g => rgb_g, rgb_b => rgb_b,
+      rgb_done => rgb_done, graded_valid => graded_valid, graded_sof => graded_sof,
+      graded_eol => graded_eol, graded_r => graded_r, graded_g => graded_g,
+      graded_b => graded_b, graded_done => graded_done
     );
 
 end architecture sim;

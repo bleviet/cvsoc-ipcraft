@@ -1,7 +1,8 @@
 """Shared pytest setup: keep the simulator's files out of the cores.
 
 `ipcraft verify` compares a core's folder with a fresh generation and reports
-every extra file. So each test file builds in ip/.sim/<core>/<test file>/.
+every extra file. So each test builds in a folder of its own,
+ip/.sim/<core>/<test file>/<parameters of the test>/, and tests can run at the same time.
 """
 
 import os
@@ -26,6 +27,8 @@ SIM_DIR = pathlib.Path(__file__).parent / ".sim"
 def simulation_dir(request, monkeypatch):
     test_file = pathlib.Path(request.node.fspath)
     build = SIM_DIR / test_file.parent.parent.name / test_file.stem
+    if hasattr(request.node, "callspec"):
+        build /= request.node.callspec.id
     build.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("SIM_BUILD", str(build))
     monkeypatch.setenv("COCOTB_RESULTS_FILE", str(build / "results.xml"))

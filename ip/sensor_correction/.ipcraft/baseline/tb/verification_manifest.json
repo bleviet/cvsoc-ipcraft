@@ -1,0 +1,729 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "model": "normalizedMemoryMap",
+    "provenance": "spec"
+  },
+  "bus": {
+    "type": {
+      "value": "avmm",
+      "provenance": "busBinding"
+    },
+    "dataWidth": {
+      "value": 32,
+      "provenance": "busBinding"
+    },
+    "byteEnable": {
+      "value": {
+        "supported": true,
+        "laneCount": 4,
+        "behavior": "perByteWriteMask"
+      },
+      "provenance": "busBinding"
+    }
+  },
+  "policies": {
+    "reservedBitsReadAsZero": {
+      "value": true,
+      "provenance": "generatorPolicy"
+    },
+    "unmappedReadsReturnZero": {
+      "value": true,
+      "provenance": "generatorPolicy"
+    },
+    "writeOneToClearPriority": {
+      "value": "hardwareSet",
+      "provenance": "generatorPolicy"
+    },
+    "selfClearingPriority": {
+      "value": "hardwareClear",
+      "provenance": "generatorPolicy"
+    }
+  },
+  "registers": [
+    {
+      "name": "CTRL",
+      "offset": 0,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 7,
+      "writableMask": 2147483655,
+      "fields": [
+        {
+          "name": "DEFECTS",
+          "bitOffset": 0,
+          "bitWidth": 1,
+          "mask": 1,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "VIGNETTING",
+          "bitOffset": 1,
+          "bitWidth": 1,
+          "mask": 2,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "BANK",
+          "bitOffset": 2,
+          "bitWidth": 1,
+          "mask": 4,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "COMMIT",
+          "bitOffset": 31,
+          "bitWidth": 1,
+          "mask": 2147483648,
+          "access": "write-self-clearing",
+          "resetValue": 0,
+          "readable": false,
+          "writable": true,
+          "writeEffect": "setOnOne",
+          "hardwareSoftwarePriority": "hardwareClear",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy",
+            "hardwareSoftwarePriority": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "DEFECT_LIMIT",
+      "offset": 4,
+      "width": 32,
+      "resetValue": 262400,
+      "readableMask": 987135,
+      "writableMask": 987135,
+      "fields": [
+        {
+          "name": "OFFSET",
+          "bitOffset": 0,
+          "bitWidth": 12,
+          "mask": 4095,
+          "access": "read-write",
+          "resetValue": 256,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "FACTOR",
+          "bitOffset": 16,
+          "bitWidth": 4,
+          "mask": 983040,
+          "access": "read-write",
+          "resetValue": 4,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "GRID",
+      "offset": 8,
+      "width": 32,
+      "resetValue": 26476948,
+      "readableMask": 4294967295,
+      "writableMask": 4294967295,
+      "fields": [
+        {
+          "name": "STEP_X",
+          "bitOffset": 0,
+          "bitWidth": 16,
+          "mask": 65535,
+          "access": "read-write",
+          "resetValue": 404,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "STEP_Y",
+          "bitOffset": 16,
+          "bitWidth": 16,
+          "mask": 4294901760,
+          "access": "read-write",
+          "resetValue": 404,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "WHITE_RED",
+      "offset": 12,
+      "width": 32,
+      "resetValue": 67108928,
+      "readableMask": 268374015,
+      "writableMask": 268374015,
+      "fields": [
+        {
+          "name": "MIN",
+          "bitOffset": 0,
+          "bitWidth": 12,
+          "mask": 4095,
+          "access": "read-write",
+          "resetValue": 64,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "MAX",
+          "bitOffset": 16,
+          "bitWidth": 12,
+          "mask": 268369920,
+          "access": "read-write",
+          "resetValue": 1024,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "WHITE_BLUE",
+      "offset": 16,
+      "width": 32,
+      "resetValue": 67108928,
+      "readableMask": 268374015,
+      "writableMask": 268374015,
+      "fields": [
+        {
+          "name": "MIN",
+          "bitOffset": 0,
+          "bitWidth": 12,
+          "mask": 4095,
+          "access": "read-write",
+          "resetValue": 64,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "MAX",
+          "bitOffset": 16,
+          "bitWidth": 12,
+          "mask": 268369920,
+          "access": "read-write",
+          "resetValue": 1024,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "WHITE_LEVEL",
+      "offset": 20,
+      "width": 32,
+      "resetValue": 64,
+      "readableMask": 4095,
+      "writableMask": 4095,
+      "fields": [
+        {
+          "name": "MIN",
+          "bitOffset": 0,
+          "bitWidth": 12,
+          "mask": 4095,
+          "access": "read-write",
+          "resetValue": 64,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "MESH",
+      "offset": 24,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 16777215,
+      "writableMask": 2164260863,
+      "fields": [
+        {
+          "name": "GAIN",
+          "bitOffset": 0,
+          "bitWidth": 12,
+          "mask": 4095,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "NODE_X",
+          "bitOffset": 12,
+          "bitWidth": 5,
+          "mask": 126976,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "NODE_Y",
+          "bitOffset": 17,
+          "bitWidth": 4,
+          "mask": 1966080,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "COLOR",
+          "bitOffset": 21,
+          "bitWidth": 2,
+          "mask": 6291456,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "BANK",
+          "bitOffset": 23,
+          "bitWidth": 1,
+          "mask": 8388608,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "WRITE",
+          "bitOffset": 31,
+          "bitWidth": 1,
+          "mask": 2147483648,
+          "access": "write-self-clearing",
+          "resetValue": 0,
+          "readable": false,
+          "writable": true,
+          "writeEffect": "setOnOne",
+          "hardwareSoftwarePriority": "hardwareClear",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy",
+            "hardwareSoftwarePriority": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "ZONE_SELECT",
+      "offset": 28,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 887,
+      "writableMask": 887,
+      "fields": [
+        {
+          "name": "ZONE_X",
+          "bitOffset": 0,
+          "bitWidth": 3,
+          "mask": 7,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "ZONE_Y",
+          "bitOffset": 4,
+          "bitWidth": 3,
+          "mask": 112,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "VALUE",
+          "bitOffset": 8,
+          "bitWidth": 2,
+          "mask": 768,
+          "access": "read-write",
+          "resetValue": 0,
+          "readable": true,
+          "writable": true,
+          "writeEffect": "replace",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "ZONE_DATA",
+      "offset": 32,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 4294967295,
+      "writableMask": 0,
+      "fields": [
+        {
+          "name": "VALUE",
+          "bitOffset": 0,
+          "bitWidth": 32,
+          "mask": 4294967295,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "FRAMES",
+      "offset": 36,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 4294967295,
+      "writableMask": 0,
+      "fields": [
+        {
+          "name": "COUNT",
+          "bitOffset": 0,
+          "bitWidth": 32,
+          "mask": 4294967295,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "DEFECTS",
+      "offset": 40,
+      "width": 32,
+      "resetValue": 0,
+      "readableMask": 8388607,
+      "writableMask": 0,
+      "fields": [
+        {
+          "name": "PIXELS",
+          "bitOffset": 0,
+          "bitWidth": 23,
+          "mask": 8388607,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    },
+    {
+      "name": "VERSION",
+      "offset": 44,
+      "width": 32,
+      "resetValue": 65536,
+      "readableMask": 16777215,
+      "writableMask": 0,
+      "fields": [
+        {
+          "name": "MAJOR",
+          "bitOffset": 16,
+          "bitWidth": 8,
+          "mask": 16711680,
+          "access": "read-only",
+          "resetValue": 1,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "MINOR",
+          "bitOffset": 8,
+          "bitWidth": 8,
+          "mask": 65280,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        },
+        {
+          "name": "PATCH",
+          "bitOffset": 0,
+          "bitWidth": 8,
+          "mask": 255,
+          "access": "read-only",
+          "resetValue": 0,
+          "readable": true,
+          "writable": false,
+          "writeEffect": "none",
+          "provenance": {
+            "layout": "spec",
+            "access": "spec",
+            "resetValue": "spec",
+            "writeEffect": "generatorPolicy"
+          }
+        }
+      ],
+      "arrayDimensions": [],
+      "provenance": {
+        "identity": "spec",
+        "layout": "spec",
+        "resetValue": "spec",
+        "masks": "generatorPolicy"
+      }
+    }
+  ]
+}

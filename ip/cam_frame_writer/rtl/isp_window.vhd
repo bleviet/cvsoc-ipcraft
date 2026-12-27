@@ -17,8 +17,10 @@ use work.cam_pkg.all;
 --
 -- To deliver the last two pixels of a line and the last two lines of a frame
 -- the block shifts on its own: two cycles after each line, and two whole
--- lines (at full speed) after line `height` - 1. The sensor's blanking is
--- much longer than that. `busy` is high during those flushes.
+-- lines after line `height` - 1, one pixel every FLUSH_EVERY cycles. The
+-- sensor's blanking is much longer than that. `busy` is high during those
+-- flushes. Two free cycles between two lines are enough, and the output has them
+-- too, so one of these blocks can follow another.
 --
 -- `width` (4..4094, even) and `height` (4..4094, even) must be stable from
 -- one in_sof to the end of the frame. in_sof restarts everything, so a
@@ -28,6 +30,9 @@ use work.cam_pkg.all;
 -- the outputs.
 --------------------------------------------------------------------------------
 entity isp_window is
+  generic (
+    FLUSH_EVERY : positive := 1
+  );
   port (
     clk       : in  std_logic;
     width     : in  unsigned(11 downto 0);
@@ -56,6 +61,7 @@ architecture rtl of isp_window is
   signal cx, cy : unsigned(12 downto 0) := (others => '0');
   signal hfl    : unsigned(1 downto 0) := (others => '0');
   signal vfl    : unsigned(1 downto 0) := (others => '0');
+  signal pause  : natural range 0 to FLUSH_EVERY - 1 := 0;
 
   -- This cycle's column, if any
   signal tick   : std_logic;
@@ -96,7 +102,7 @@ begin
   h_m1 <= ('0' & height) - 1;
 
   -- ── Which column this cycle: an input pixel, or a flush column ────────
-  process (in_valid, in_sof, cx, cy, hfl, vfl)
+  process (in_valid, in_sof, cx, cy, hfl, vfl, pause)
   begin
     tick <= '0';
     tcx  <= cx;
@@ -107,7 +113,7 @@ begin
         tcx <= (others => '0');
         tcy <= (others => '0');
       end if;
-    elsif hfl /= 0 or vfl /= 0 then
+    elsif hfl /= 0 or (vfl /= 0 and pause = 0) then
       tick <= '1';
     end if;
   end process;
@@ -120,6 +126,11 @@ begin
     if rising_edge(clk) then
       -- ── Stage 0: advance the position ───────────────────────────────
       t1_tick <= tick;
+      if tick = '1' then
+        pause <= FLUSH_EVERY - 1;
+      elsif pause /= 0 then
+        pause <= pause - 1;
+      end if;
       if tick = '1' then
         t1_cx <= tcx(11 downto 0);
         t1_in <= in_data;

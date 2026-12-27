@@ -57,7 +57,7 @@ $(VENV)/.ready: requirements.txt
 	touch $@
 
 test: $(VENV)/.ready
-	@PATH="$(VENV)/bin:$$PATH" pytest -q -n auto --dist loadfile testing $(CORES)
+	@PATH="$(VENV)/bin:$$PATH" pytest -q -n auto --dist worksteal testing $(CORES)
 
 render:
 	@set -e; for c in $(CORES); do \

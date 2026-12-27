@@ -17,6 +17,7 @@ use work.cam_pkg.all;
 --        |                                            |      8 bits, untouched)
 --   isp_columns   subtract the column correction and  |
 --                 `black`, clamp at 0                 |
+--   linear_* --> sensor_correction --> flat_*         |
 --   white balance x gain_r / gain_g / gain_b (/256)   |
 --        |                                            |
 --   isp_window    5x5 neighbourhood ---- isp_stats    |
@@ -24,6 +25,7 @@ use work.cam_pkg.all;
 --   isp_demosaic  Malvar-He-Cutler       RGB, 12 bit  |
 --   isp_ccm       3x3 colour matrix                   |
 --   isp_bin       1x1, 2x2 or 4x4 average             |
+--   rgb_* --> image_enhance --> graded_*              |
 --   gamma         table 12 -> 8 bit per channel       |
 --   luma          Y = (77 R + 150 G + 29 B) / 256     |
 --        |                                            |
@@ -41,7 +43,9 @@ use work.cam_pkg.all;
 --     max_lines (the size the sensor sends, before binning), fmt, bin
 --   black, gains, col_scale, matrix: taken over together when `commit` toggles, and used
 --     from the next frame start, so a frame never mixes two settings. They
---     must be stable when `commit` toggles and for 4 cycles after.
+--     must be stable when `commit` toggles and for 4 cycles after. The last lines of a
+--     frame can still be on their way when the next one starts. So gains and matrix
+--     change when the first pixel of the frame reaches them.
 --   gamma table, column correction: written through their own ports in the
 --     fabric clock domain (dual-clock RAMs); a change is visible at once.
 --------------------------------------------------------------------------------
@@ -98,6 +102,40 @@ entity cam_pix is
     clean_eol   : in  std_logic;
     clean_done  : in  std_logic;
 
+    -- The corrections between black level and white balance
+    linear_width : out std_logic_vector(11 downto 0);
+    linear_lines : out std_logic_vector(11 downto 0);
+    linear_valid : out std_logic;
+    linear_sof   : out std_logic;
+    linear_sat   : out std_logic;
+    linear_data  : out std_logic_vector(11 downto 0);
+    linear_done  : out std_logic;
+    flat_valid   : in  std_logic;
+    flat_sof     : in  std_logic;
+    flat_sat     : in  std_logic;
+    flat_xodd    : in  std_logic;
+    flat_yodd    : in  std_logic;
+    flat_data    : in  std_logic_vector(11 downto 0);
+    flat_done    : in  std_logic;
+
+    -- Sharpening, tone mapping and colors between binning and gamma table
+    rgb_width    : out std_logic_vector(11 downto 0);
+    rgb_lines    : out std_logic_vector(11 downto 0);
+    rgb_valid    : out std_logic;
+    rgb_sof      : out std_logic;
+    rgb_eol      : out std_logic;
+    rgb_r        : out std_logic_vector(11 downto 0);
+    rgb_g        : out std_logic_vector(11 downto 0);
+    rgb_b        : out std_logic_vector(11 downto 0);
+    rgb_done     : out std_logic;
+    graded_valid : in  std_logic;
+    graded_sof   : in  std_logic;
+    graded_eol   : in  std_logic;
+    graded_r     : in  std_logic_vector(11 downto 0);
+    graded_g     : in  std_logic_vector(11 downto 0);
+    graded_b     : in  std_logic_vector(11 downto 0);
+    graded_done  : in  std_logic;
+
     -- to async_fifo
     wr_en     : out std_logic;
     wr_data   : out std_logic_vector(CAP_WORD_WIDTH - 1 downto 0);
@@ -132,6 +170,9 @@ architecture rtl of cam_pix is
   signal sh_scale_g, w_scale_g : unsigned(11 downto 0) := (others => '0');
   signal sh_scale_b, w_scale_b : unsigned(11 downto 0) := (others => '0');
   signal sh_matrix, w_matrix : std_logic_vector(116 downto 0) := UNIT_MATRIX;
+  -- The same where they are used
+  signal u_gain_r, u_gain_g, u_gain_b : unsigned(11 downto 0) := to_unsigned(256, 12);
+  signal u_matrix : std_logic_vector(116 downto 0) := UNIT_MATRIX;
   signal fmt_f : std_logic_vector(1 downto 0) := (others => '0');
   signal bin_f : std_logic_vector(1 downto 0) := (others => '0');
 
@@ -140,8 +181,10 @@ architecture rtl of cam_pix is
     "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS";
 
   -- White balance, after isp_columns has subtracted the black level
-  signal co_valid, co_sof, co_sat, co_xodd, co_yodd : std_logic;
+  signal co_valid, co_sof, co_sat : std_logic;
   signal co_data : unsigned(11 downto 0);
+  signal fl_valid, fl_sof, fl_sat, fl_xodd, fl_yodd : std_logic := '0';
+  signal fl_data : unsigned(11 downto 0) := (others => '0');
   signal b1_valid, b1_sof, b1_sat : std_logic := '0';
   signal b1_v, b1_gain : unsigned(11 downto 0) := (others => '0');
   signal b2_valid, b2_sof, b2_sat : std_logic := '0';
@@ -166,6 +209,12 @@ architecture rtl of cam_pix is
   signal g2_rgb : std_logic_vector(23 downto 0) := (others => '0');
   signal g2_y   : std_logic_vector(7 downto 0) := (others => '0');
 
+  -- The statistics are complete and the last RGB pixel has left
+  signal flat_pend : std_logic := '0';
+  signal idle      : unsigned(4 downto 0) := (others => '0');
+  signal rgb_end   : std_logic := '0';
+  signal pk_done   : std_logic;
+
   signal pk_valid, pk_sof, pk_eol, pk_three : std_logic := '0';
   signal pk_bytes : std_logic_vector(23 downto 0) := (others => '0');
 
@@ -173,7 +222,6 @@ architecture rtl of cam_pix is
   signal s_d                     : std_logic_vector(11 downto 0);
 
   signal stats       : stat_array_t;
-  signal stats_latch : std_logic;
 
 begin
 
@@ -235,16 +283,31 @@ begin
       end if;
 
       -- ── White balance ───────────────────────────────────────────────
-      b1_valid <= co_valid;
-      b1_sof   <= co_sof;
-      b1_sat   <= co_sat;
-      b1_v     <= co_data;
-      if co_xodd = co_yodd then
-        b1_gain <= w_gain_g;
-      elsif co_yodd = '0' then
-        b1_gain <= w_gain_r;
+      fl_valid <= flat_valid;
+      fl_sof   <= flat_sof;
+      fl_sat   <= flat_sat;
+      fl_xodd  <= flat_xodd;
+      fl_yodd  <= flat_yodd;
+      fl_data  <= unsigned(flat_data);
+      if flat_valid = '1' and flat_sof = '1' then
+        u_gain_r <= w_gain_r;
+        u_gain_g <= w_gain_g;
+        u_gain_b <= w_gain_b;
+      end if;
+      if win_valid = '1' and win_sof = '1' then
+        u_matrix <= w_matrix;
+      end if;
+
+      b1_valid <= fl_valid;
+      b1_sof   <= fl_sof;
+      b1_sat   <= fl_sat;
+      b1_v     <= fl_data;
+      if fl_xodd = fl_yodd then
+        b1_gain <= u_gain_g;
+      elsif fl_yodd = '0' then
+        b1_gain <= u_gain_r;
       else
-        b1_gain <= w_gain_b;
+        b1_gain <= u_gain_b;
       end if;
 
       b2_prod  <= b1_v * b1_gain;
@@ -261,15 +324,29 @@ begin
       b3_valid <= b2_valid;
       b3_sof   <= b2_sof;
 
+      -- ── End of the RGB image: 31 cycles without a pixel ─────────────
+      rgb_end <= '0';
+      if flat_done = '1' then
+        flat_pend <= '1';
+        idle      <= (others => '0');
+      elsif win_busy = '1' or win_valid = '1' or bn_valid = '1' then
+        idle      <= (others => '0');
+      elsif flat_pend = '1' and idle = 31 then
+        flat_pend <= '0';
+        rgb_end   <= '1';
+      else
+        idle      <= idle + 1;
+      end if;
+
       -- ── Gamma table (read in the RAMs below), then luma ─────────────
       -- One more register before the gamma tables: their address registers
-      -- sit inside the RAM blocks, too far for the binning stage's adder.
-      bd_valid <= bn_valid;
-      bd_sof   <= bn_sof;
-      bd_eol   <= bn_eol;
-      bd_r     <= bn_r;
-      bd_g     <= bn_g;
-      bd_b     <= bn_b;
+      -- sit inside the RAM blocks, too far for the last stage of image_enhance.
+      bd_valid <= graded_valid;
+      bd_sof   <= graded_sof;
+      bd_eol   <= graded_eol;
+      bd_r     <= unsigned(graded_r);
+      bd_g     <= unsigned(graded_g);
+      bd_b     <= unsigned(graded_b);
 
       g1_valid <= bd_valid;
       g1_sof   <= bd_sof;
@@ -312,8 +389,16 @@ begin
       in_valid => clean_valid, in_sof => clean_sof, in_eol => clean_eol,
       in_data => clean_data,
       out_valid => co_valid, out_sof => co_sof, out_sat => co_sat,
-      out_xodd => co_xodd, out_yodd => co_yodd, out_data => co_data
+      out_xodd => open, out_yodd => open, out_data => co_data
     );
+
+  linear_width <= std_logic_vector(f_width);
+  linear_lines <= std_logic_vector(f_lines);
+  linear_valid <= co_valid;
+  linear_sof   <= co_sof;
+  linear_sat   <= co_sat;
+  linear_data  <= std_logic_vector(co_data);
+  linear_done  <= clean_done;
 
   window_inst : entity work.isp_window
     port map (
@@ -328,7 +413,7 @@ begin
     port map (
       clk => clk, in_valid => win_valid, in_sof => win_sof,
       in_xodd => win_xodd, in_yodd => win_yodd, in_taps => win_taps,
-      latch => stats_latch, stats => stats
+      latch => rgb_end, stats => stats
     );
 
   demosaic_inst : entity work.isp_demosaic
@@ -341,7 +426,7 @@ begin
 
   ccm_inst : entity work.isp_ccm
     port map (
-      clk => clk, matrix => w_matrix,
+      clk => clk, matrix => u_matrix,
       in_valid => dm_valid, in_sof => dm_sof, in_eol => dm_eol,
       in_r => dm_r, in_g => dm_g, in_b => dm_b,
       out_valid => cc_valid, out_sof => cc_sof, out_eol => cc_eol,
@@ -357,6 +442,16 @@ begin
       out_r => bn_r, out_g => bn_g, out_b => bn_b
     );
 
+  rgb_width <= std_logic_vector(shift_right(f_width, to_integer(unsigned(bin_f))));
+  rgb_lines <= std_logic_vector(shift_right(f_lines, to_integer(unsigned(bin_f))));
+  rgb_valid <= bn_valid;
+  rgb_sof   <= bn_sof;
+  rgb_eol   <= bn_eol;
+  rgb_r     <= std_logic_vector(bn_r);
+  rgb_g     <= std_logic_vector(bn_g);
+  rgb_b     <= std_logic_vector(bn_b);
+  rgb_done  <= rgb_end;
+
   gamma_r : entity work.isp_ram
     generic map (WIDTH => 8, ADDR_WIDTH => 12)
     port map (tab_clk, gam_we, gam_addr, gam_data, clk, bd_r, gq_r);
@@ -367,16 +462,20 @@ begin
     generic map (WIDTH => 8, ADDR_WIDTH => 12)
     port map (tab_clk, gam_we, gam_addr, gam_data, clk, bd_b, gq_b);
 
+  -- Raw pixels are here long before the statistics, so the frame ends with those. The
+  -- other formats end with the last pixel.
+  pk_done <= rgb_end when fmt_f = FMT_RAW else graded_done;
+
   pack_inst : entity work.isp_pack
     port map (
       clk => clk,
       in_valid => pk_valid, in_sof => pk_sof, in_eol => pk_eol,
       in_three => pk_three, in_bytes => pk_bytes,
-      frame_done => clean_done, busy => win_busy,
+      frame_done => pk_done,
       st_lines => st_lines, st_last_px => st_last_px,
       st_line_period => st_line_period, st_irregular => st_irregular,
       st_bits => st_bits, st_pixclk => st_pixclk,
-      stats => stats, stats_latch => stats_latch,
+      stats => stats,
       wr_en => wr_en, wr_data => wr_data, wr_full => wr_full
     );
 

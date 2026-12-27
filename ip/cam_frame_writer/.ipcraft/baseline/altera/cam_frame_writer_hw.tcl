@@ -17,7 +17,7 @@ package require qsys
 # -----------------------------------------------------------------------------
 set_module_property DESCRIPTION "Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern."
 set_module_property NAME cam_frame_writer
-set_module_property VERSION 1.2.0
+set_module_property VERSION 1.3.0
 set_module_property INTERNAL false
 set_module_property OPAQUE_ADDRESS_MAP true
 set_module_property AUTHOR "cvsoc"
@@ -249,6 +249,96 @@ add_interface_port clean clean_data data Input 12
 add_interface_port clean clean_sof sof Input 1
 add_interface_port clean clean_eol eol Input 1
 add_interface_port clean clean_done done Input 1
+
+
+# Interface: linear (ipcraft:busif:conduit:1.0)
+add_interface linear conduit end
+set_interface_property linear associatedClock clk
+set_interface_property linear associatedReset reset_n
+set_interface_property linear ENABLED true
+set_interface_property linear EXPORT_OF ""
+set_interface_property linear PORT_NAME_MAP ""
+set_interface_property linear CMSIS_SVD_VARIABLES ""
+set_interface_property linear SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port linear linear_width width Output 12
+add_interface_port linear linear_lines lines Output 12
+add_interface_port linear linear_valid valid Output 1
+add_interface_port linear linear_sof sof Output 1
+add_interface_port linear linear_sat sat Output 1
+add_interface_port linear linear_data data Output 12
+add_interface_port linear linear_done done Output 1
+
+
+# Interface: flat (ipcraft:busif:conduit:1.0)
+add_interface flat conduit end
+set_interface_property flat associatedClock clk
+set_interface_property flat associatedReset reset_n
+set_interface_property flat ENABLED true
+set_interface_property flat EXPORT_OF ""
+set_interface_property flat PORT_NAME_MAP ""
+set_interface_property flat CMSIS_SVD_VARIABLES ""
+set_interface_property flat SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port flat flat_valid valid Input 1
+add_interface_port flat flat_sof sof Input 1
+add_interface_port flat flat_sat sat Input 1
+add_interface_port flat flat_xodd xodd Input 1
+add_interface_port flat flat_yodd yodd Input 1
+add_interface_port flat flat_data data Input 12
+add_interface_port flat flat_done done Input 1
+
+
+# Interface: rgb (ipcraft:busif:conduit:1.0)
+add_interface rgb conduit end
+set_interface_property rgb associatedClock clk
+set_interface_property rgb associatedReset reset_n
+set_interface_property rgb ENABLED true
+set_interface_property rgb EXPORT_OF ""
+set_interface_property rgb PORT_NAME_MAP ""
+set_interface_property rgb CMSIS_SVD_VARIABLES ""
+set_interface_property rgb SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port rgb rgb_width width Output 12
+add_interface_port rgb rgb_lines lines Output 12
+add_interface_port rgb rgb_valid valid Output 1
+add_interface_port rgb rgb_sof sof Output 1
+add_interface_port rgb rgb_eol eol Output 1
+add_interface_port rgb rgb_r r Output 12
+add_interface_port rgb rgb_g g Output 12
+add_interface_port rgb rgb_b b Output 12
+add_interface_port rgb rgb_done done Output 1
+
+
+# Interface: graded (ipcraft:busif:conduit:1.0)
+add_interface graded conduit end
+set_interface_property graded associatedClock clk
+set_interface_property graded associatedReset reset_n
+set_interface_property graded ENABLED true
+set_interface_property graded EXPORT_OF ""
+set_interface_property graded PORT_NAME_MAP ""
+set_interface_property graded CMSIS_SVD_VARIABLES ""
+set_interface_property graded SVD_ADDRESS_GROUP ""
+
+# Type-specific properties
+
+# Ports
+add_interface_port graded graded_valid valid Input 1
+add_interface_port graded graded_sof sof Input 1
+add_interface_port graded graded_eol eol Input 1
+add_interface_port graded graded_r r Input 12
+add_interface_port graded graded_g g Input 12
+add_interface_port graded graded_b b Input 12
+add_interface_port graded graded_done done Input 1
 
 
 

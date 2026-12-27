@@ -43,12 +43,13 @@ use work.cam_pkg.all;
 --   3. Conduit to the D5M pins (GPIO header JP1).
 --   4. Conduit with the last completed frame (address, size), for
 --      hdmi_preview.
---   5. Conduits raw and clean: every pixel goes out to temporal_denoise and
---      comes back, also when that core is switched off.
+--   5. Conduits raw and clean, linear and flat, rgb and graded: every pixel goes
+--      out to temporal_denoise, sensor_correction and image_enhance and
+--      comes back, also when they change nothing.
 --
 -- Register map (slave interface, 32-bit words):
 --   Offset  Name            Access  Description
---   0x00    ID              R/O     0x43564334 ("CVC4")
+--   0x00    ID              R/O     0x43564335 ("CVC5")
 --   0x04    CTRL            R/W     bit 0: enable (write frames continuously)
 --   0x08    STATUS          R/O     bit 0: busy (writing a frame)
 --                                   bit 1: error (non-OKAY write response;
@@ -210,6 +211,36 @@ entity cam_frame_writer is
     clean_sof     : in    std_logic;
     clean_eol     : in    std_logic;
     clean_done    : in    std_logic;
+    linear_width  : out   std_logic_vector(11 downto 0);
+    linear_lines  : out   std_logic_vector(11 downto 0);
+    linear_valid  : out   std_logic;
+    linear_sof    : out   std_logic;
+    linear_sat    : out   std_logic;
+    linear_data   : out   std_logic_vector(11 downto 0);
+    linear_done   : out   std_logic;
+    flat_valid    : in    std_logic;
+    flat_sof      : in    std_logic;
+    flat_sat      : in    std_logic;
+    flat_xodd     : in    std_logic;
+    flat_yodd     : in    std_logic;
+    flat_data     : in    std_logic_vector(11 downto 0);
+    flat_done     : in    std_logic;
+    rgb_width     : out   std_logic_vector(11 downto 0);
+    rgb_lines     : out   std_logic_vector(11 downto 0);
+    rgb_valid     : out   std_logic;
+    rgb_sof       : out   std_logic;
+    rgb_eol       : out   std_logic;
+    rgb_r         : out   std_logic_vector(11 downto 0);
+    rgb_g         : out   std_logic_vector(11 downto 0);
+    rgb_b         : out   std_logic_vector(11 downto 0);
+    rgb_done      : out   std_logic;
+    graded_valid  : in    std_logic;
+    graded_sof    : in    std_logic;
+    graded_eol    : in    std_logic;
+    graded_r      : in    std_logic_vector(11 downto 0);
+    graded_g      : in    std_logic_vector(11 downto 0);
+    graded_b      : in    std_logic_vector(11 downto 0);
+    graded_done   : in    std_logic;
 
     -- ── Conduit: last completed frame (to hdmi_preview) ───────────────
     frame_addr    : out   std_logic_vector(31 downto 0);
@@ -222,7 +253,7 @@ end entity cam_frame_writer;
 
 architecture rtl of cam_frame_writer is
 
-  constant ID_VALUE    : std_logic_vector(31 downto 0) := x"43564334";
+  constant ID_VALUE    : std_logic_vector(31 downto 0) := x"43564335";
   constant BURST_WORDS : natural := 16;   -- 16 x 8 bytes = 128 bytes
 
   constant PAT_SENSOR   : unsigned(1 downto 0) := "00";
@@ -467,6 +498,16 @@ begin
       raw_valid => raw_valid, raw_data => raw_data, raw_done => raw_done,
       clean_valid => clean_valid, clean_data => clean_data, clean_sof => clean_sof,
       clean_eol => clean_eol, clean_done => clean_done,
+      linear_width => linear_width, linear_lines => linear_lines, linear_valid => linear_valid,
+      linear_sof => linear_sof, linear_sat => linear_sat, linear_data => linear_data,
+      linear_done => linear_done, flat_valid => flat_valid, flat_sof => flat_sof,
+      flat_sat => flat_sat, flat_xodd => flat_xodd, flat_yodd => flat_yodd,
+      flat_data => flat_data, flat_done => flat_done, rgb_width => rgb_width,
+      rgb_lines => rgb_lines, rgb_valid => rgb_valid, rgb_sof => rgb_sof, rgb_eol => rgb_eol,
+      rgb_r => rgb_r, rgb_g => rgb_g, rgb_b => rgb_b, rgb_done => rgb_done,
+      graded_valid => graded_valid, graded_sof => graded_sof, graded_eol => graded_eol,
+      graded_r => graded_r, graded_g => graded_g, graded_b => graded_b,
+      graded_done => graded_done,
       wr_en     => cap_wr_en,
       wr_data   => cap_wr_data,
       wr_full   => cap_wr_full

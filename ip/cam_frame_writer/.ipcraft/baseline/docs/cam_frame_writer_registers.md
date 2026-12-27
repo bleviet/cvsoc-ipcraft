@@ -88,7 +88,7 @@ Identifies the core
 
 | Bits | Field | Access | Reset | Description |
 |------|-------|--------|-------|-------------|
-| `[31:0]` | `VALUE` | `read-only` | `0x43564334` | "CVC4" in ASCII |
+| `[31:0]` | `VALUE` | `read-only` | `0x43564335` | "CVC5" in ASCII |
 
 ## `CTRL` — Offset `0x04`
 

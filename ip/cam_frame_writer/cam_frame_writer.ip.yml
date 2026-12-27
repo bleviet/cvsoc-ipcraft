@@ -3,7 +3,7 @@ vlnv:
   vendor: cvsoc
   library: camera
   name: cam_frame_writer
-  version: 1.2.0
+  version: 1.3.0
   versionScheme: major.minor.patch
 scaffold_pack: cvsoc-rtl
 description: Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern.
@@ -125,6 +125,60 @@ busInterfaces:
       - { name: data, direction: in, width: 12 }
       - { name: sof, direction: in, width: 1 }
       - { name: eol, direction: in, width: 1 }
+      - { name: done, direction: in, width: 1 }
+  - name: linear
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: linear_
+    description: Bayer pixels without the black level, for sensor_correction
+    conduitPorts:
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: sat, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: flat
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: flat_
+    description: The corrected pixels, from sensor_correction
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: sat, direction: in, width: 1 }
+      - { name: xodd, direction: in, width: 1 }
+      - { name: yodd, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: done, direction: in, width: 1 }
+  - name: rgb
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: rgb_
+    description: Linear RGB pixels after binning, for image_enhance
+    conduitPorts:
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: eol, direction: out, width: 1 }
+      - { name: r, direction: out, width: 12 }
+      - { name: g, direction: out, width: 12 }
+      - { name: b, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: graded
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: graded_
+    description: The improved pixels, from image_enhance
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: eol, direction: in, width: 1 }
+      - { name: r, direction: in, width: 12 }
+      - { name: g, direction: in, width: 12 }
+      - { name: b, direction: in, width: 12 }
       - { name: done, direction: in, width: 1 }
 
 memoryMaps:

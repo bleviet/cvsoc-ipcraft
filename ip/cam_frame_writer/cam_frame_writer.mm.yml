@@ -15,8 +15,8 @@
             - name: VALUE
               bits: "[31:0]"
               access: read-only
-              resetValue: 0x43564334
-              description: '"CVC4" in ASCII'
+              resetValue: 0x43564335
+              description: '"CVC5" in ASCII'
         - name: CTRL
           offset: 0x04
           access: read-write

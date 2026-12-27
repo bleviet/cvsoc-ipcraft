@@ -1,0 +1,419 @@
+- name: IMAGE_ENHANCE_CSR
+  description: Control and status registers of the steps that improve the look of the image
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: CTRL
+          offset: 0x00
+          access: read-write
+          description: Switches the steps. They and the settings below change together, when COMMIT is written
+          fields:
+            - { name: SHARPEN, bits: "[0:0]", access: read-write, resetValue: 0, description: "1: sharpen" }
+            - { name: TONE, bits: "[1:1]", access: read-write, resetValue: 0, description: "1: multiply with the mesh" }
+            - { name: TONE_BANK, bits: "[2:2]", access: read-write, resetValue: 0, description: "Mesh to use. Fill the other one meanwhile" }
+            - { name: LUT, bits: "[3:3]", access: read-write, resetValue: 0, description: "1: use the 3D table. Fill it while this is 0" }
+            - { name: COMMIT, bits: "[31:31]", access: write-self-clearing, description: "Write 1 to use the settings from the next frame on" }
+        - name: SHARPEN
+          offset: 0x04
+          access: read-write
+          description: Strength of the unsharp mask
+          fields:
+            - { name: AMOUNT, bits: "[7:0]", access: read-write, resetValue: 16, description: "Part of the edge that is added, in 1/16" }
+            - { name: LIMIT, bits: "[15:8]", access: read-write, resetValue: 64, description: "Largest change, in 1/256 of the brightness" }
+        - name: CORING
+          offset: 0x08
+          access: read-write
+          description: Edges below this limit are noise and stay as they are. The limit is OFFSET + SLOPE * brightness
+          fields:
+            - { name: OFFSET, bits: "[11:0]", access: read-write, resetValue: 8, description: "In steps of the 12-bit value" }
+            - { name: SLOPE, bits: "[23:16]", access: read-write, resetValue: 5, description: "In 1/256 of the brightness" }
+        - name: GRID
+          offset: 0x0C
+          access: read-write
+          description: Size of a mesh cell. The mesh has 16 x 12 cells over the image
+          fields:
+            - { name: STEP_X, bits: "[15:0]", access: read-write, resetValue: 404, description: "16 * 65536 / width, rounded down" }
+            - { name: STEP_Y, bits: "[31:16]", access: read-write, resetValue: 404, description: "12 * 65536 / height, rounded down" }
+        - name: METER_X
+          offset: 0x10
+          access: read-write
+          description: Columns of the metering window of the second histogram
+          fields:
+            - { name: FIRST, bits: "[11:0]", access: read-write, resetValue: 0, description: "First column" }
+            - { name: LAST, bits: "[27:16]", access: read-write, resetValue: 4095, description: "Last column" }
+        - name: METER_Y
+          offset: 0x14
+          access: read-write
+          description: Rows of the metering window
+          fields:
+            - { name: FIRST, bits: "[11:0]", access: read-write, resetValue: 0, description: "First row" }
+            - { name: LAST, bits: "[27:16]", access: read-write, resetValue: 4095, description: "Last row" }
+        - name: MESH
+          offset: 0x18
+          access: read-write
+          description: Writes a node of a mesh of the local tone mapping
+          fields:
+            - { name: GAIN, bits: "[11:0]", access: read-write, resetValue: 0, description: "Factor in 1/512, up to 7.998" }
+            - { name: NODE_X, bits: "[16:12]", access: read-write, resetValue: 0, description: "0 (left edge) to 16 (right edge)" }
+            - { name: NODE_Y, bits: "[20:17]", access: read-write, resetValue: 0, description: "0 (top edge) to 12 (bottom edge)" }
+            - { name: BANK, bits: "[23:23]", access: read-write, resetValue: 0, description: "Mesh to write" }
+            - { name: WRITE, bits: "[31:31]", access: write-self-clearing, description: "Write 1 to store the node" }
+        - name: SHAPER
+          offset: 0x1C
+          access: read-write
+          description: Writes an entry of the table before the 3D table. It gives dark values more of the nodes
+          fields:
+            - { name: INPUT, bits: "[11:0]", access: read-write, resetValue: 0, description: "Linear value" }
+            - { name: OUTPUT, bits: "[23:12]", access: read-write, resetValue: 0, description: "Place in the 3D table, 256 per node" }
+            - { name: WRITE, bits: "[31:31]", access: write-self-clearing, description: "Write 1 to store the entry" }
+        - name: LUT_COLOR
+          offset: 0x20
+          access: read-write
+          description: Red and green of the node that LUT_NODE writes
+          fields:
+            - { name: RED, bits: "[11:0]", access: read-write, resetValue: 0, description: "Linear value" }
+            - { name: GREEN, bits: "[27:16]", access: read-write, resetValue: 0, description: "Linear value" }
+        - name: LUT_NODE
+          offset: 0x24
+          access: read-write
+          description: Writes a node of the 3D table
+          fields:
+            - { name: BLUE, bits: "[11:0]", access: read-write, resetValue: 0, description: "Linear value" }
+            - { name: NODE_R, bits: "[16:12]", access: read-write, resetValue: 0, description: "0 to 16" }
+            - { name: NODE_G, bits: "[21:17]", access: read-write, resetValue: 0, description: "0 to 16" }
+            - { name: NODE_B, bits: "[26:22]", access: read-write, resetValue: 0, description: "0 to 16" }
+            - { name: WRITE, bits: "[31:31]", access: write-self-clearing, description: "Write 1 to store the node" }
+        - name: RESULT_SELECT
+          offset: 0x28
+          access: read-write
+          description: Chooses the values in TILE_SUM, TILE_PIXELS and BIN_PIXELS
+          fields:
+            - { name: BIN, bits: "[7:0]", access: read-write, resetValue: 0, description: "Bin of the histogram: values 0 to 255 have 64 bins, 256 to 1023 have 96, 1024 to 4095 have 96" }
+            - { name: WINDOW, bits: "[8:8]", access: read-write, resetValue: 0, description: "0: histogram of the image, 1: of the metering window" }
+            - { name: TILE_X, bits: "[19:16]", access: read-write, resetValue: 0, description: "0 (left) to 15" }
+            - { name: TILE_Y, bits: "[23:20]", access: read-write, resetValue: 0, description: "0 (top) to 11" }
+        - name: TILE_SUM
+          offset: 0x2C
+          access: read-only
+          description: Brightness of a tile, before the mesh
+          fields:
+            - { name: VALUE, bits: "[27:0]", access: read-only, description: "Sum of its pixels. The same frame as long as FRAMES does not change" }
+        - name: TILE_PIXELS
+          offset: 0x30
+          access: read-only
+          description: Size of a tile
+          fields:
+            - { name: COUNT, bits: "[15:0]", access: read-only, description: "Pixels in TILE_SUM" }
+        - name: BIN_PIXELS
+          offset: 0x34
+          access: read-only
+          description: Histogram of the brightness before all steps of this core
+          fields:
+            - { name: COUNT, bits: "[22:0]", access: read-only, description: "Pixels in the bin. The same frame as long as FRAMES does not change" }
+        - name: FRAMES
+          offset: 0x38
+          access: read-only
+          description: Frames processed
+          fields:
+            - { name: COUNT, bits: "[31:0]", access: read-only, description: "Since the reset" }
+        - name: VERSION
+          offset: 0x3C
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - { name: MAJOR, bits: "[23:16]", access: read-only, resetValue: $version.major }
+            - { name: MINOR, bits: "[15:8]", access: read-only, resetValue: $version.minor }
+            - { name: PATCH, bits: "[7:0]", access: read-only, resetValue: $version.patch }
+  versionHistory:
+    registerSets:
+      rs1-f342306713709fda:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: CTRL
+                offset: 0
+                access: read-write
+                description: Switches the steps. They and the settings below change together, when COMMIT is written
+                fields:
+                  - name: SHARPEN
+                    bits: "[0:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: sharpen"
+                  - name: TONE
+                    bits: "[1:1]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: multiply with the mesh"
+                  - name: TONE_BANK
+                    bits: "[2:2]"
+                    access: read-write
+                    resetValue: 0
+                    description: Mesh to use. Fill the other one meanwhile
+                  - name: LUT
+                    bits: "[3:3]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: use the 3D table. Fill it while this is 0"
+                  - name: COMMIT
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to use the settings from the next frame on
+              - name: SHARPEN
+                offset: 4
+                access: read-write
+                description: Strength of the unsharp mask
+                fields:
+                  - name: AMOUNT
+                    bits: "[7:0]"
+                    access: read-write
+                    resetValue: 16
+                    description: Part of the edge that is added, in 1/16
+                  - name: LIMIT
+                    bits: "[15:8]"
+                    access: read-write
+                    resetValue: 64
+                    description: Largest change, in 1/256 of the brightness
+              - name: CORING
+                offset: 8
+                access: read-write
+                description: Edges below this limit are noise and stay as they are. The limit is OFFSET + SLOPE * brightness
+                fields:
+                  - name: OFFSET
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 8
+                    description: In steps of the 12-bit value
+                  - name: SLOPE
+                    bits: "[23:16]"
+                    access: read-write
+                    resetValue: 5
+                    description: In 1/256 of the brightness
+              - name: GRID
+                offset: 12
+                access: read-write
+                description: Size of a mesh cell. The mesh has 16 x 12 cells over the image
+                fields:
+                  - name: STEP_X
+                    bits: "[15:0]"
+                    access: read-write
+                    resetValue: 404
+                    description: 16 * 65536 / width, rounded down
+                  - name: STEP_Y
+                    bits: "[31:16]"
+                    access: read-write
+                    resetValue: 404
+                    description: 12 * 65536 / height, rounded down
+              - name: METER_X
+                offset: 16
+                access: read-write
+                description: Columns of the metering window of the second histogram
+                fields:
+                  - name: FIRST
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: First column
+                  - name: LAST
+                    bits: "[27:16]"
+                    access: read-write
+                    resetValue: 4095
+                    description: Last column
+              - name: METER_Y
+                offset: 20
+                access: read-write
+                description: Rows of the metering window
+                fields:
+                  - name: FIRST
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: First row
+                  - name: LAST
+                    bits: "[27:16]"
+                    access: read-write
+                    resetValue: 4095
+                    description: Last row
+              - name: MESH
+                offset: 24
+                access: read-write
+                description: Writes a node of a mesh of the local tone mapping
+                fields:
+                  - name: GAIN
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Factor in 1/512, up to 7.998
+                  - name: NODE_X
+                    bits: "[16:12]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (left edge) to 16 (right edge)
+                  - name: NODE_Y
+                    bits: "[20:17]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (top edge) to 12 (bottom edge)
+                  - name: BANK
+                    bits: "[23:23]"
+                    access: read-write
+                    resetValue: 0
+                    description: Mesh to write
+                  - name: WRITE
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to store the node
+              - name: SHAPER
+                offset: 28
+                access: read-write
+                description: Writes an entry of the table before the 3D table. It gives dark values more of the nodes
+                fields:
+                  - name: INPUT
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Linear value
+                  - name: OUTPUT
+                    bits: "[23:12]"
+                    access: read-write
+                    resetValue: 0
+                    description: Place in the 3D table, 256 per node
+                  - name: WRITE
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to store the entry
+              - name: LUT_COLOR
+                offset: 32
+                access: read-write
+                description: Red and green of the node that LUT_NODE writes
+                fields:
+                  - name: RED
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Linear value
+                  - name: GREEN
+                    bits: "[27:16]"
+                    access: read-write
+                    resetValue: 0
+                    description: Linear value
+              - name: LUT_NODE
+                offset: 36
+                access: read-write
+                description: Writes a node of the 3D table
+                fields:
+                  - name: BLUE
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Linear value
+                  - name: NODE_R
+                    bits: "[16:12]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 to 16
+                  - name: NODE_G
+                    bits: "[21:17]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 to 16
+                  - name: NODE_B
+                    bits: "[26:22]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 to 16
+                  - name: WRITE
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to store the node
+              - name: RESULT_SELECT
+                offset: 40
+                access: read-write
+                description: Chooses the values in TILE_SUM, TILE_PIXELS and BIN_PIXELS
+                fields:
+                  - name: BIN
+                    bits: "[7:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: "Bin of the histogram: values 0 to 255 have 64 bins, 256 to 1023 have 96, 1024 to 4095 have 96"
+                  - name: WINDOW
+                    bits: "[8:8]"
+                    access: read-write
+                    resetValue: 0
+                    description: "0: histogram of the image, 1: of the metering window"
+                  - name: TILE_X
+                    bits: "[19:16]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (left) to 15
+                  - name: TILE_Y
+                    bits: "[23:20]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (top) to 11
+              - name: TILE_SUM
+                offset: 44
+                access: read-only
+                description: Brightness of a tile, before the mesh
+                fields:
+                  - name: VALUE
+                    bits: "[27:0]"
+                    access: read-only
+                    description: Sum of its pixels. The same frame as long as FRAMES does not change
+              - name: TILE_PIXELS
+                offset: 48
+                access: read-only
+                description: Size of a tile
+                fields:
+                  - name: COUNT
+                    bits: "[15:0]"
+                    access: read-only
+                    description: Pixels in TILE_SUM
+              - name: BIN_PIXELS
+                offset: 52
+                access: read-only
+                description: Histogram of the brightness before all steps of this core
+                fields:
+                  - name: COUNT
+                    bits: "[22:0]"
+                    access: read-only
+                    description: Pixels in the bin. The same frame as long as FRAMES does not change
+              - name: FRAMES
+                offset: 56
+                access: read-only
+                description: Frames processed
+                fields:
+                  - name: COUNT
+                    bits: "[31:0]"
+                    access: read-only
+                    description: Since the reset
+              - name: VERSION
+                offset: 60
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-f342306713709fda
+        crc8: 62
+        crc16: 64428

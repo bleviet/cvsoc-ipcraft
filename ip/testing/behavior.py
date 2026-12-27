@@ -9,25 +9,23 @@ tb/test_<core>_behavior.py makes each of its cocotb tests a pytest test:
     test_behavior = behavior_tests(__file__, G_DEBOUNCE_CYCLES=8)
 
 The keyword arguments override generics, so that times are short in simulation.
-With WAVES=1 each test writes a waveform, ip/.sim/<core>/<test file>/<test>.ghw.
+With WAVES=1 each test writes a waveform, <test>.ghw in
+its folder in ip/.sim/<core>/<test file>/.
 """
 
 import os
 import pathlib
-import re
 import subprocess
 
 import pytest
+from rtl import cocotb_tests
 
 
 def behavior_tests(test_file, **generics):
     tb_dir = pathlib.Path(test_file).parent
     module = pathlib.Path(test_file).stem.removeprefix("test_")
-    source = (tb_dir / f"{module}.py").read_text()
-    names = re.findall(r"@cocotb\.test\([^)]*\)\s+async def (\w+)", source)
-    assert names, f"no cocotb tests in {module}.py"
 
-    @pytest.mark.parametrize("name", names)
+    @pytest.mark.parametrize("name", cocotb_tests(tb_dir / f"{module}.py"))
     def test_behavior(name):
         sim_args = [f"-g{k}={v}" for k, v in generics.items()]
         if os.environ.get("SIM_WAVES") == "1":

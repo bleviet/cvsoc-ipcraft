@@ -36,6 +36,11 @@ PATTERN_SENSOR = 0
 FMT_BAYER, FMT_MONO = 0, 1
 
 
+# From the last pixel of a small image until it is complete: its last lines pass six
+# line buffers.
+PIPELINE_CYCLES = 4000
+
+
 class AvalonMemory:
     """Avalon-MM burst write slave with back-pressure and write responses."""
 
@@ -224,6 +229,14 @@ async def reset(dut):
     await ClockCycles(dut.clk, 2)
 
 
+async def drain(dut):
+    """The pixel clock domain has no reset: let the last image of the test before leave the
+    pipeline. Needs the clocks of D5M."""
+    dut.reset_n.value = 0
+    await ClockCycles(dut.pix_clk, PIPELINE_CYCLES)
+    await reset(dut)
+
+
 async def configure(csr, width, height, ox=0, oy=0, pattern=tpg_model.GREY_HRAMP_MOVING,
                     fmt=FMT_BAYER, base=0x3C000000, stride=0x10000, count=1, interval=0):
     for reg, value in ((WIDTH, width), (HEIGHT, height), (OFFSET_X, ox), (OFFSET_Y, oy),
@@ -248,7 +261,7 @@ def expected(pattern, fmt, w, h, ox, oy, n):
 @cocotb.test()
 async def test_id_and_sensor_width(dut):
     _, csr = await setup(dut)
-    assert await csr.read(ID) == 0x43564334
+    assert await csr.read(ID) == 0x43564335
     assert await csr.read(SENSOR_WIDTH_REG) == SENSOR_WIDTH
 
 
@@ -391,6 +404,7 @@ async def test_frame_interval(dut):
 async def sensor_setup(dut, period_ns=40, width=64, height=6, count=3, cycles=2, **mem_args):
     mem, csr = await setup(dut, **mem_args)
     d5m = D5M(dut, period_ns, cycles=cycles)
+    await drain(dut)
     await sensor_config(csr, width, height, count)
     return mem, csr, d5m
 
@@ -571,7 +585,7 @@ async def test_sensor_overflow_is_reported_and_recovers(dut):
     mem.stall = 0.2
     for _ in range(3):
         await d5m.frame(256, 80)
-    await ClockCycles(dut.clk, 500)
+    await ClockCycles(dut.pix_clk, PIPELINE_CYCLES)
     assert await csr.read(CAP_FRAMES) == 4
     assert await csr.read(CAP_OVERFLOWS) == 1
     assert await csr.read(BAD_FRAMES) == 1
@@ -591,7 +605,7 @@ async def test_test_pattern_drains_running_sensor(dut):
     for _ in range(3):
         await d5m.frame(128, 4)
     await csr.write(CTRL, 0)
-    await ClockCycles(dut.clk, 200)
+    await ClockCycles(dut.pix_clk, PIPELINE_CYCLES)
     assert await csr.read(CAP_FRAMES) == 3
     assert await csr.read(CAP_OVERFLOWS) == 0
     frames = await csr.read(FRAME_COUNT)
@@ -605,13 +619,14 @@ async def test_capture_waits_for_frame_start(dut):
     """Enabling capture in the middle of a frame skips that frame."""
     mem, csr = await setup(dut)
     d5m = D5M(dut)
+    await drain(dut)
     await configure(csr, 64, 6, pattern=PATTERN_SENSOR)
     await csr.write(CTRL, 1)
     first = cocotb.start_soon(d5m.frame(64, 6))
     await ClockCycles(dut.clk, 400)      # mid-frame
     await csr.write(SENSOR_CTRL, SENSOR_CAPTURE)
     await first
-    await ClockCycles(dut.clk, 100)
+    await ClockCycles(dut.pix_clk, PIPELINE_CYCLES)
     assert await csr.read(CAP_FRAMES) == 0
     await d5m.frame(64, 6)
     await wait_frames(csr, 1)

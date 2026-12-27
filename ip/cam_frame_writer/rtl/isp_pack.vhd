@@ -14,9 +14,8 @@ use work.cam_pkg.all;
 --
 -- A pixel word that finds the FIFO full is dropped, and the trailer says so.
 -- The trailer and the fill words wait for room instead. The trailer goes out
--- once `frame_done` has come and the pipeline before this block has been
--- quiet (`busy` low, no pixels) for 64 cycles; `stats_latch` pulses just
--- before, for isp_stats.
+-- once `frame_done` has come and there were no pixels for 64 cycles. `stats`
+-- must be ready by then.
 --------------------------------------------------------------------------------
 entity isp_pack is
   port (
@@ -29,7 +28,6 @@ entity isp_pack is
     in_bytes   : in  std_logic_vector(23 downto 0);
 
     frame_done : in  std_logic;
-    busy       : in  std_logic;
     st_lines       : in  std_logic_vector(11 downto 0);
     st_last_px     : in  std_logic_vector(11 downto 0);
     st_line_period : in  std_logic_vector(15 downto 0);
@@ -37,7 +35,6 @@ entity isp_pack is
     st_bits        : in  std_logic_vector(95 downto 0);
     st_pixclk      : in  std_logic_vector(1 downto 0);
     stats          : in  stat_array_t;       -- words 2..7
-    stats_latch    : out std_logic;
 
     wr_en      : out std_logic;
     wr_data    : out std_logic_vector(CAP_WORD_WIDTH - 1 downto 0);
@@ -66,11 +63,8 @@ architecture rtl of isp_pack is
   signal idle         : unsigned(6 downto 0) := (others => '0');
   signal fill_left    : unsigned(4 downto 0) := (others => '0');
   signal fill_idx     : unsigned(3 downto 0) := (others => '0');
-  signal latch        : std_logic := '0';
 
 begin
-
-  stats_latch <= latch;
 
   wr_en   <= o_valid;
   wr_data <= o_word;
@@ -143,17 +137,15 @@ begin
       sof_pend <= sp;
 
       -- ── End of frame ────────────────────────────────────────────────
-      latch <= '0';
       if frame_done = '1' then
         done_pend <= '1';
       end if;
-      if busy = '1' or in_valid = '1' or e_valid = '1' or done_pend = '0' then
+      if in_valid = '1' or e_valid = '1' or done_pend = '0' then
         idle <= (others => '0');
       elsif idle = 63 then
         idle         <= (others => '0');
         done_pend    <= '0';
         trailer_pend <= '1';
-        latch        <= '1';
       else
         idle <= idle + 1;
       end if;
@@ -173,7 +165,7 @@ begin
         o_valid <= '1';
         o_ctrl  <= '0';
         o_word  <= e_word;
-      elsif trailer_pend = '1' and latch = '0' then
+      elsif trailer_pend = '1' then
         or_all  := st_bits(11 downto 0) or st_bits(35 downto 24) or
                    st_bits(59 downto 48) or st_bits(83 downto 72);
         and_all := st_bits(23 downto 12) and st_bits(47 downto 36) and

@@ -1,0 +1,304 @@
+- name: SENSOR_CORRECTION_CSR
+  description: Control and status registers of the corrections of the raw image
+  addressBlocks:
+    - name: CSR
+      baseAddress: 0
+      usage: register
+      access: read-write
+      defaultRegWidth: 32
+      registers:
+        - name: CTRL
+          offset: 0x00
+          access: read-write
+          description: Switches the corrections. They and all settings below change together, when COMMIT is written
+          fields:
+            - { name: DEFECTS, bits: "[0:0]", access: read-write, resetValue: 0, description: "1: replace defect pixels" }
+            - { name: VIGNETTING, bits: "[1:1]", access: read-write, resetValue: 0, description: "1: multiply with the mesh" }
+            - { name: BANK, bits: "[2:2]", access: read-write, resetValue: 0, description: Mesh to use. Fill the other one meanwhile }
+            - { name: COMMIT, bits: "[31:31]", access: write-self-clearing, description: Write 1 to use the settings from the next frame on }
+        - name: DEFECT_LIMIT
+          offset: 0x04
+          access: read-write
+          description: "A pixel is a defect if it lies further outside its 8 neighbors of the same color than OFFSET + neighbor * FACTOR / 16. One neighbor may be a defect, too"
+          fields:
+            - { name: OFFSET, bits: "[11:0]", access: read-write, resetValue: 256, description: In steps of the 12-bit value }
+            - { name: FACTOR, bits: "[19:16]", access: read-write, resetValue: 4, description: In 1/16 of the neighbor }
+        - name: GRID
+          offset: 0x08
+          access: read-write
+          description: Size of the image, for the mesh of 16 x 12 cells and for the 8 x 6 zones
+          fields:
+            - { name: STEP_X, bits: "[15:0]", access: read-write, resetValue: 404, description: "16 * 65536 / width, rounded down" }
+            - { name: STEP_Y, bits: "[31:16]", access: read-write, resetValue: 404, description: "12 * 65536 / height, rounded down" }
+        - name: WHITE_RED
+          offset: 0x0C
+          access: read-write
+          description: What counts as white, red against green
+          fields:
+            - { name: MIN, bits: "[11:0]", access: read-write, resetValue: 64, description: In 1/256 of green }
+            - { name: MAX, bits: "[27:16]", access: read-write, resetValue: 1024, description: In 1/256 of green }
+        - name: WHITE_BLUE
+          offset: 0x10
+          access: read-write
+          description: What counts as white, blue against green
+          fields:
+            - { name: MIN, bits: "[11:0]", access: read-write, resetValue: 64, description: In 1/256 of green }
+            - { name: MAX, bits: "[27:16]", access: read-write, resetValue: 1024, description: In 1/256 of green }
+        - name: WHITE_LEVEL
+          offset: 0x14
+          access: read-write
+          description: Darker cells do not count, their color is noise
+          fields:
+            - { name: MIN, bits: "[11:0]", access: read-write, resetValue: 64, description: Least green value }
+        - name: MESH
+          offset: 0x18
+          access: read-write
+          description: Writes a node of a mesh. Between the 17 x 13 nodes the factors are interpolated
+          fields:
+            - { name: GAIN, bits: "[11:0]", access: read-write, resetValue: 0, description: "Factor in 1/512, up to 7.998" }
+            - { name: NODE_X, bits: "[16:12]", access: read-write, resetValue: 0, description: 0 (left edge) to 16 (right edge) }
+            - { name: NODE_Y, bits: "[20:17]", access: read-write, resetValue: 0, description: 0 (top edge) to 12 (bottom edge) }
+            - { name: COLOR, bits: "[22:21]", access: read-write, resetValue: 0, description: "0: red, 1: green, 2: blue" }
+            - { name: BANK, bits: "[23:23]", access: read-write, resetValue: 0, description: Mesh to write }
+            - { name: WRITE, bits: "[31:31]", access: write-self-clearing, description: Write 1 to store the node }
+        - name: ZONE_SELECT
+          offset: 0x1C
+          access: read-write
+          description: Chooses what ZONE_DATA shows
+          fields:
+            - { name: ZONE_X, bits: "[2:0]", access: read-write, resetValue: 0, description: 0 (left) to 7 }
+            - { name: ZONE_Y, bits: "[6:4]", access: read-write, resetValue: 0, description: 0 (top) to 5 }
+            - { name: VALUE, bits: "[9:8]", access: read-write, resetValue: 0, description: "0: sum of red, 1: of green, 2: of blue, 3: cells (bits 15:0) and cells with a saturated pixel (31:16)" }
+        - name: ZONE_DATA
+          offset: 0x20
+          access: read-only
+          description: "The last complete frame: sums over the 2 x 2 Bayer cells that count as white, before the white balance"
+          fields:
+            - { name: VALUE, bits: "[31:0]", access: read-only, description: Chosen by ZONE_SELECT. The same frame as long as FRAMES does not change }
+        - name: FRAMES
+          offset: 0x24
+          access: read-only
+          description: Counts the frames
+          fields:
+            - { name: COUNT, bits: "[31:0]", access: read-only, description: Since the reset }
+        - name: DEFECTS
+          offset: 0x28
+          access: read-only
+          description: What the correction found
+          fields:
+            - { name: PIXELS, bits: "[22:0]", access: read-only, description: Defect pixels in the last frame. Counts also while the correction is off }
+        - name: VERSION
+          offset: 0x2C
+          access: read-only
+          description: Version of the core, filled in by IPCraft
+          fields:
+            - { name: MAJOR, bits: "[23:16]", access: read-only, resetValue: $version.major }
+            - { name: MINOR, bits: "[15:8]", access: read-only, resetValue: $version.minor }
+            - { name: PATCH, bits: "[7:0]", access: read-only, resetValue: $version.patch }
+  versionHistory:
+    registerSets:
+      rs1-61fc38253769875d:
+        addressBlocks:
+          - name: CSR
+            baseAddress: 0
+            usage: register
+            access: read-write
+            defaultRegWidth: 32
+            registers:
+              - name: CTRL
+                offset: 0
+                access: read-write
+                description: Switches the corrections. They and all settings below change together, when COMMIT is written
+                fields:
+                  - name: DEFECTS
+                    bits: "[0:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: replace defect pixels"
+                  - name: VIGNETTING
+                    bits: "[1:1]"
+                    access: read-write
+                    resetValue: 0
+                    description: "1: multiply with the mesh"
+                  - name: BANK
+                    bits: "[2:2]"
+                    access: read-write
+                    resetValue: 0
+                    description: Mesh to use. Fill the other one meanwhile
+                  - name: COMMIT
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to use the settings from the next frame on
+              - name: DEFECT_LIMIT
+                offset: 4
+                access: read-write
+                description: A pixel is a defect if it lies further outside its 8 neighbors of the same color than OFFSET + neighbor * FACTOR / 16. One neighbor may be a defect, too
+                fields:
+                  - name: OFFSET
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 256
+                    description: In steps of the 12-bit value
+                  - name: FACTOR
+                    bits: "[19:16]"
+                    access: read-write
+                    resetValue: 4
+                    description: In 1/16 of the neighbor
+              - name: GRID
+                offset: 8
+                access: read-write
+                description: Size of the image, for the mesh of 16 x 12 cells and for the 8 x 6 zones
+                fields:
+                  - name: STEP_X
+                    bits: "[15:0]"
+                    access: read-write
+                    resetValue: 404
+                    description: 16 * 65536 / width, rounded down
+                  - name: STEP_Y
+                    bits: "[31:16]"
+                    access: read-write
+                    resetValue: 404
+                    description: 12 * 65536 / height, rounded down
+              - name: WHITE_RED
+                offset: 12
+                access: read-write
+                description: What counts as white, red against green
+                fields:
+                  - name: MIN
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 64
+                    description: In 1/256 of green
+                  - name: MAX
+                    bits: "[27:16]"
+                    access: read-write
+                    resetValue: 1024
+                    description: In 1/256 of green
+              - name: WHITE_BLUE
+                offset: 16
+                access: read-write
+                description: What counts as white, blue against green
+                fields:
+                  - name: MIN
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 64
+                    description: In 1/256 of green
+                  - name: MAX
+                    bits: "[27:16]"
+                    access: read-write
+                    resetValue: 1024
+                    description: In 1/256 of green
+              - name: WHITE_LEVEL
+                offset: 20
+                access: read-write
+                description: Darker cells do not count, their color is noise
+                fields:
+                  - name: MIN
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 64
+                    description: Least green value
+              - name: MESH
+                offset: 24
+                access: read-write
+                description: Writes a node of a mesh. Between the 17 x 13 nodes the factors are interpolated
+                fields:
+                  - name: GAIN
+                    bits: "[11:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: Factor in 1/512, up to 7.998
+                  - name: NODE_X
+                    bits: "[16:12]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (left edge) to 16 (right edge)
+                  - name: NODE_Y
+                    bits: "[20:17]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (top edge) to 12 (bottom edge)
+                  - name: COLOR
+                    bits: "[22:21]"
+                    access: read-write
+                    resetValue: 0
+                    description: "0: red, 1: green, 2: blue"
+                  - name: BANK
+                    bits: "[23:23]"
+                    access: read-write
+                    resetValue: 0
+                    description: Mesh to write
+                  - name: WRITE
+                    bits: "[31:31]"
+                    access: write-self-clearing
+                    description: Write 1 to store the node
+              - name: ZONE_SELECT
+                offset: 28
+                access: read-write
+                description: Chooses what ZONE_DATA shows
+                fields:
+                  - name: ZONE_X
+                    bits: "[2:0]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (left) to 7
+                  - name: ZONE_Y
+                    bits: "[6:4]"
+                    access: read-write
+                    resetValue: 0
+                    description: 0 (top) to 5
+                  - name: VALUE
+                    bits: "[9:8]"
+                    access: read-write
+                    resetValue: 0
+                    description: "0: sum of red, 1: of green, 2: of blue, 3: cells (bits 15:0) and cells with a saturated pixel (31:16)"
+              - name: ZONE_DATA
+                offset: 32
+                access: read-only
+                description: "The last complete frame: sums over the 2 x 2 Bayer cells that count as white, before the white balance"
+                fields:
+                  - name: VALUE
+                    bits: "[31:0]"
+                    access: read-only
+                    description: Chosen by ZONE_SELECT. The same frame as long as FRAMES does not change
+              - name: FRAMES
+                offset: 36
+                access: read-only
+                description: Counts the frames
+                fields:
+                  - name: COUNT
+                    bits: "[31:0]"
+                    access: read-only
+                    description: Since the reset
+              - name: DEFECTS
+                offset: 40
+                access: read-only
+                description: What the correction found
+                fields:
+                  - name: PIXELS
+                    bits: "[22:0]"
+                    access: read-only
+                    description: Defect pixels in the last frame. Counts also while the correction is off
+              - name: VERSION
+                offset: 44
+                access: read-only
+                description: Version of the core, filled in by IPCraft
+                fields:
+                  - name: MAJOR
+                    bits: "[23:16]"
+                    access: read-only
+                    resetValue: $version.major
+                  - name: MINOR
+                    bits: "[15:8]"
+                    access: read-only
+                    resetValue: $version.minor
+                  - name: PATCH
+                    bits: "[7:0]"
+                    access: read-only
+                    resetValue: $version.patch
+    versions:
+      - version: 1.0.0
+        registerSet: rs1-61fc38253769875d
+        crc8: 62
+        crc16: 64428

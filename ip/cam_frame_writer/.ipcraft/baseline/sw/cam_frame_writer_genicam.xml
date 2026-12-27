@@ -116,7 +116,7 @@
     <Cachable>NoCache</Cachable>
     <Endianess>BigEndian</Endianess>
     <StructEntry Name="CamFrameWriter_ID_VALUE">
-      <ToolTip>&quot;CVC4&quot; in ASCII</ToolTip>
+      <ToolTip>&quot;CVC5&quot; in ASCII</ToolTip>
       <DisplayName>ID.VALUE</DisplayName>
       <Visibility>Guru</Visibility>
       <LSB>31</LSB>
