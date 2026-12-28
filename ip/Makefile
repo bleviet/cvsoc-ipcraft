@@ -4,7 +4,7 @@
 #   make generate [CORE=name]  regenerate everything that is derived from the YAML
 #   make verify   [CORE=name]  check that the generated files are up to date
 #   make test     [CORE=name]  run the cocotb tests with GHDL
-#                             (WAVES=1 also writes waveforms to .sim/<core>/)
+#                             (WAVES=1 or WAVES=ghw,vcd also writes waveforms to .sim/<core>/)
 #   make render   [CORE=name]  draw the symbol of each core to docs/images/
 #
 # `generate` stops when a register layout changed. Raise `version` in the .ip.yml

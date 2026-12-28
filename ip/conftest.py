@@ -10,11 +10,12 @@ import pathlib
 import sys
 
 import pytest
+from waves import wave_args
 
 sys.dont_write_bytecode = True
 
 # With WAVES=1 the generated Makefiles write a waveform into the folder of the
-# core. The helpers in testing/ write them to .sim/ and look at SIM_WAVES.
+# core. testing/waves.py writes them to .sim/ and looks at SIM_WAVES.
 # setdefault: pytest's worker processes load this file again.
 os.environ.setdefault("SIM_WAVES", os.environ.get("WAVES", "0"))
 os.environ["WAVES"] = "0"
@@ -33,3 +34,10 @@ def simulation_dir(request, monkeypatch):
     monkeypatch.setenv("SIM_BUILD", str(build))
     monkeypatch.setenv("COCOTB_RESULTS_FILE", str(build / "results.xml"))
     monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+    # For the generated tests. Their Makefiles add to SIM_ARGS.
+    waves = wave_args(build / request.node.name)
+    monkeypatch.setenv("SIM_ARGS", " ".join(waves))
+    if waves:
+        # cocotb's Makefile sets 1 ps. A GHW file does not name its unit, and all viewers
+        # take fs: 10 ns would look like 10 ps.
+        monkeypatch.setenv("COCOTB_HDL_TIMEPRECISION", "1fs")

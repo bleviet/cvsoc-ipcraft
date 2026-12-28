@@ -9,7 +9,7 @@ tb/test_<core>_behavior.py makes each of its cocotb tests a pytest test:
     test_behavior = behavior_tests(__file__, G_DEBOUNCE_CYCLES=8)
 
 The keyword arguments override generics, so that times are short in simulation.
-With WAVES=1 each test writes a waveform, <test>.ghw in
+With WAVES each test writes a waveform (waves.py), <test>.ghw in
 its folder in ip/.sim/<core>/<test file>/.
 """
 
@@ -19,6 +19,7 @@ import subprocess
 
 import pytest
 from rtl import cocotb_tests
+from waves import wave_args
 
 
 def behavior_tests(test_file, **generics):
@@ -28,8 +29,7 @@ def behavior_tests(test_file, **generics):
     @pytest.mark.parametrize("name", cocotb_tests(tb_dir / f"{module}.py"))
     def test_behavior(name):
         sim_args = [f"-g{k}={v}" for k, v in generics.items()]
-        if os.environ.get("SIM_WAVES") == "1":
-            sim_args.append(f"--wave={os.environ['SIM_BUILD']}/{name}.ghw")
+        sim_args += wave_args(f"{os.environ['SIM_BUILD']}/{name}")
         env = {
             **os.environ,
             "PYTHONPATH": str(pathlib.Path(__file__).parent),

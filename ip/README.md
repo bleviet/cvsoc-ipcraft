@@ -43,7 +43,7 @@ make list                                  # cores and versions
 make generate CORE=led_controller          # after a change of the YAML
 make verify                                # are the generated files up to date?
 make test                                  # simulate all cores
-make test CORE=led_controller WAVES=1      # with waveforms, in .sim/led_controller/
+make test CORE=led_controller WAVES=1      # with waveforms, in .sim/led_controller/ (or WAVES=ghw,vcd)
 make render                                # symbols, in ../docs/images/
 ```
 

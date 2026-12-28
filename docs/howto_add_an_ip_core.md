@@ -187,7 +187,7 @@ make test CORE=led_dimmer        # 2 passed
 make verify CORE=led_dimmer      # up to date
 ```
 
-`make test CORE=led_dimmer WAVES=1` writes a waveform to `ip/.sim/led_dimmer/`.
+`make test CORE=led_dimmer WAVES=1` writes a waveform (GHW) to `ip/.sim/led_dimmer/`, `WAVES=ghw,vcd` a VCD file as well.
 
 ## 6. Use it in a phase
 
