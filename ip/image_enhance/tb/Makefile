@@ -56,6 +56,10 @@ endif
 # Cocotb settings
 export COCOTB_REDUCED_LOG_FMT=1
 
+# A GHW file does not name its time unit, and waveform viewers take fs. The default of
+# cocotb for GHDL is 1ps.
+COCOTB_HDL_TIMEPRECISION ?= 1fs
+
 
 
 # Default target
