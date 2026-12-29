@@ -1,0 +1,34 @@
+name: "cvsoc-sv"
+apiVersion: "^1.0"
+description: >
+  The SystemVerilog variant of a core, in ip_sv/. It has only the RTL and the
+  Platform Designer component. Registers, C header, documentation and tests are
+  those of the core in ip/.
+fullGeneration: true
+generateFrameworkTestbench: false
+requirements:
+  hdlLanguages: [systemverilog]
+
+files:
+  - source: "pkg.sv.j2"
+    target: "rtl/{{ name }}_pkg.sv"
+    condition: "has_memory_mapped_slave"
+
+  - source: "register_file.sv.j2"
+    target: "rtl/{{ name }}_regs.sv"
+    condition: "has_memory_mapped_slave"
+
+  # The one RTL file you write yourself: created once, then never overwritten.
+  - source: "core.sv.j2"
+    target: "rtl/{{ name }}_core.sv"
+    condition: "has_memory_mapped_slave"
+    managed: false
+
+  - source: "bus_{{ bus_type }}.sv.j2"
+    target: "rtl/{{ name }}_{{ bus_type }}.sv"
+    condition: "has_memory_mapped_slave"
+
+  # Without registers the top level is the core logic, so it is yours too:
+  # those cores list rtl/<name>.sv as `managed: false` in their fileSets.
+  - source: "top.sv.j2"
+    target: "rtl/{{ name }}.sv"

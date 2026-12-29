@@ -1,0 +1,86 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: camera
+  name: sensor_correction
+  version: 1.1.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc-sv
+description: Corrects defect pixels and the vignetting of the lens in the raw image of a camera, and measures zones for the white balance.
+targets:
+  - quartus
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Registers
+    associatedReset: rst
+  - name: pix_clk
+    direction: in
+    frequency: 96MHz
+    description: Pixels
+
+resets:
+  - name: rst
+    direction: in
+    polarity: activeHigh
+    description: Synchronous reset
+    associatedClock: clk
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: rst
+    memoryMapRef: SENSOR_CORRECTION_CSR
+    useOptionalPorts: [address, read, write, byteenable, writedata, readdata]
+    portWidthOverrides:
+      address: 4
+  - name: linear
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: linear_
+    description: Bayer pixels without the black level, from cam_frame_writer
+    conduitPorts:
+      - { name: width, direction: in, width: 12 }
+      - { name: lines, direction: in, width: 12 }
+      - { name: valid, direction: in, width: 1 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: sat, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: done, direction: in, width: 1 }
+  - name: flat
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: flat_
+    description: The corrected pixels, back to cam_frame_writer
+    conduitPorts:
+      - { name: valid, direction: out, width: 1 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: sat, direction: out, width: 1 }
+      - { name: xodd, direction: out, width: 1 }
+      - { name: yodd, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+
+memoryMaps:
+  import: ../../ip/sensor_correction/sensor_correction.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources, packages first
+    files:
+      - { path: rtl/sensor_correction_pkg.sv, type: systemverilog }
+      - { path: rtl/sensor_correction_regs.sv, type: systemverilog }
+      - { path: rtl/sensor_correction_avmm.sv, type: systemverilog }
+      - { path: ../cam_frame_writer/rtl/cam_pkg.sv, type: systemverilog, managed: false }
+      - { path: ../cam_frame_writer/rtl/isp_ram.sv, type: systemverilog, managed: false }
+      - { path: ../cam_frame_writer/rtl/isp_window.sv, type: systemverilog, managed: false }
+      - { path: rtl/mesh_gain.sv, type: systemverilog, managed: false }
+      - { path: rtl/defect_pixels.sv, type: systemverilog, managed: false }
+      - { path: rtl/white_zones.sv, type: systemverilog, managed: false }
+      - { path: rtl/sensor_correction_core.sv, type: systemverilog, managed: false }
+      - { path: rtl/sensor_correction.sv, type: systemverilog, managed: false }

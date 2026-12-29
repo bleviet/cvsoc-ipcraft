@@ -173,6 +173,7 @@ export const pages = [
   // ── Reference ────────────────────────────────────────────────────────────
   { src: "docs/reference_the_board.md", section: "reference", group: "board", slug: "the-board", label: "The board" },
   { src: "ip/README.md", section: "reference", group: "cores", slug: "ip-library", label: "The IP library" },
+  { src: "ip_sv/README.md", section: "reference", group: "cores", slug: "ip-systemverilog", label: "The cores in SystemVerilog" },
   { src: "ip/led_controller/docs/led_controller_registers.md", section: "reference", group: "cores", slug: "led-controller-registers", label: "led_controller", phase: "p04" },
   { src: "ip/button_controller/docs/button_controller_registers.md", section: "reference", group: "cores", slug: "button-controller-registers", label: "button_controller", phase: "p06" },
   { src: "ip/ddr3_test_master/docs/ddr3_test_master_registers.md", section: "reference", group: "cores", slug: "ddr3-test-master-registers", label: "ddr3_test_master", phase: "p15" },

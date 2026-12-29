@@ -1,0 +1,12 @@
+name: "cvsoc-sv-rtl"
+apiVersion: "^1.0"
+description: >
+  The SystemVerilog variant of a core whose RTL is written by hand, including the
+  register decoder (pack cvsoc-rtl in ip/). IPCraft generates only the Platform
+  Designer component.
+fullGeneration: true
+generateFrameworkTestbench: false
+requirements:
+  hdlLanguages: [systemverilog]
+
+files: []

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<system name="test">
+  <module name="virtual_buttons_0" kind="virtual_buttons" version="1.0.0" enabled="1" />
+  <interface name="virtual_buttons_0_clk" internal="virtual_buttons_0.clk" type="clock" dir="end" />
+  <interface name="virtual_buttons_0_rst" internal="virtual_buttons_0.rst" type="reset" dir="end" />
+</system>

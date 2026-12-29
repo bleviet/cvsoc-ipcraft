@@ -10,9 +10,13 @@
 # `generate` stops when a register layout changed. Raise `version` in the .ip.yml
 # and record it with POLICY=adopt, or, before a release, use POLICY=overwrite.
 
+# ip_sv/Makefile includes this file for the SystemVerilog variants of the cores.
+
 SHELL := bash
 
-IPCRAFT ?= ipcraft
+HDL_LANG ?= vhdl
+TESTS    ?= testing $(CORES)
+IPCRAFT  ?= ipcraft
 # The command line does not search the workspace for scaffold packs, so name the
 # folder of the pack that the .ip.yml of core $$c selects.
 PACK    := $(abspath ../.vscode/ipcraft/packs)/$$(sed -n 's/^scaffold_pack: *//p' $$c/$$c.ip.yml)
@@ -23,7 +27,7 @@ POLICY  ?=
 ALL_CORES := $(sort $(patsubst %/,%,$(dir $(wildcard */*.ip.yml))))
 CORES     := $(if $(CORE),$(CORE),$(ALL_CORES))
 
-FLAGS := --target quartus --lang vhdl --pack $(PACK)
+FLAGS := --target quartus --lang $(HDL_LANG) --pack $(PACK)
 
 .PHONY: list generate verify test render
 
@@ -51,13 +55,13 @@ verify:
 	  fi; \
 	done; exit $$status
 
-$(VENV)/.ready: requirements.txt
+$(VENV)/.ready: ../ip/requirements.txt
 	uv venv -q --seed --allow-existing $(VENV) 2>/dev/null || python3 -m venv $(VENV)
-	$(VENV)/bin/python -m pip install -q -r requirements.txt
+	$(VENV)/bin/python -m pip install -q -r $<
 	touch $@
 
 test: $(VENV)/.ready
-	@PATH="$(VENV)/bin:$$PATH" pytest -q -n auto --dist worksteal testing $(CORES)
+	@PATH="$(VENV)/bin:$$PATH" pytest -q -n auto --dist worksteal $(TESTS)
 
 render:
 	@set -e; for c in $(CORES); do \

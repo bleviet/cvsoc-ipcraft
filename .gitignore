@@ -1,5 +1,6 @@
 # Everything that a phase builds
 build/
+build-sv/
 
 # Private keys that sign updates (common/make/firmware_update.mk)
 .keys/
@@ -7,6 +8,7 @@ build/
 # Python environment and simulator output of ip/
 .venv/
 ip/.sim/
+ip_sv/.sim/
 __pycache__/
 
 # Buildroot: sources and downloads of all Linux phases

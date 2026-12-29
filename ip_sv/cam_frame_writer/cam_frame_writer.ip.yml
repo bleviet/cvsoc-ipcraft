@@ -1,0 +1,210 @@
+apiVersion: "1.4"
+vlnv:
+  vendor: cvsoc
+  library: camera
+  name: cam_frame_writer
+  version: 1.3.0
+  versionScheme: major.minor.patch
+scaffold_pack: cvsoc-sv-rtl
+description: Captures frames of the TRDB-D5M camera, processes them and writes them to the DDR3. Also has a test pattern.
+targets:
+  - quartus
+
+parameters:
+  - { name: SENSOR_WIDTH, dataType: integer, value: 2592, min: 8, description: "Width of the sensor in pixels, for the colour bars" }
+
+clocks:
+  - name: clk
+    direction: in
+    frequency: 50MHz
+    description: Registers and frame writer
+    associatedReset: reset_n
+  - name: pix_clk
+    direction: in
+    frequency: 96MHz
+    description: Capture and image pipeline
+  - name: sample_clk
+    direction: in
+    frequency: 96MHz
+    description: Samples the pixel bus. Its phase is adjustable
+  - name: xclk_in
+    direction: in
+    frequency: 24MHz
+    description: Sent to the sensor as XCLKIN
+
+resets:
+  - name: reset_n
+    direction: in
+    polarity: activeLow
+    description: Synchronous reset
+    associatedClock: clk
+
+busInterfaces:
+  - name: csr
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: slave
+    physicalPrefix: avs_
+    associatedClock: clk
+    associatedReset: reset_n
+    memoryMapRef: CAM_FRAME_WRITER_CSR
+    useOptionalPorts: [address, read, write, writedata, readdata]
+    portWidthOverrides:
+      address: 6
+  - name: mem
+    type: ipcraft:busif:avalon_mm:1.0
+    mode: master
+    physicalPrefix: avm_
+    associatedClock: clk
+    associatedReset: reset_n
+    description: Writes the frames to the DDR3
+    useOptionalPorts: [address, burstcount, write, writedata, byteenable, waitrequest, writeresponsevalid, response]
+    portWidthOverrides:
+      address: 32
+      burstcount: 5
+      writedata: 64
+      byteenable: 8
+  - name: pll
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: pll_
+    description: Phase shift port of the PLL that makes sample_clk
+    conduitPorts:
+      - { name: phase_en, direction: out, width: 1 }
+      - { name: updn, direction: out, width: 1 }
+      - { name: cntsel, direction: out, width: 5 }
+      - { name: phase_done, direction: in, width: 1 }
+      - { name: locked, direction: in, width: 1 }
+  - name: d5m
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: d5m_
+    description: Pins of the camera
+    conduitPorts:
+      - { name: pixclk, direction: in, width: 1 }
+      - { name: d, direction: in, width: 12 }
+      - { name: fval, direction: in, width: 1 }
+      - { name: lval, direction: in, width: 1 }
+      - { name: strobe, direction: in, width: 1 }
+      - { name: xclkin, direction: out, width: 1 }
+      - { name: reset_n, direction: out, width: 1 }
+      - { name: trigger, direction: out, width: 1 }
+      - { name: scl_oe, direction: out, width: 1 }
+      - { name: sda_oe, direction: out, width: 1 }
+      - { name: scl_in, direction: in, width: 1 }
+      - { name: sda_in, direction: in, width: 1 }
+  - name: frame
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: frame_
+    description: The last complete frame, for hdmi_preview
+    conduitPorts:
+      - { name: addr, direction: out, width: 32 }
+      - { name: width, direction: out, width: 16 }
+      - { name: height, direction: out, width: 16 }
+      - { name: format, direction: out, width: 2 }
+      - { name: valid, direction: out, width: 1 }
+  - name: raw
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: raw_
+    description: Pixels of the sensor, for temporal_denoise
+    conduitPorts:
+      - { name: start, direction: out, width: 1 }
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: clean
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: clean_
+    description: The same pixels, filtered, from temporal_denoise
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: eol, direction: in, width: 1 }
+      - { name: done, direction: in, width: 1 }
+  - name: linear
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: linear_
+    description: Bayer pixels without the black level, for sensor_correction
+    conduitPorts:
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: sat, direction: out, width: 1 }
+      - { name: data, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: flat
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: flat_
+    description: The corrected pixels, from sensor_correction
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: sat, direction: in, width: 1 }
+      - { name: xodd, direction: in, width: 1 }
+      - { name: yodd, direction: in, width: 1 }
+      - { name: data, direction: in, width: 12 }
+      - { name: done, direction: in, width: 1 }
+  - name: rgb
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: rgb_
+    description: Linear RGB pixels after binning, for image_enhance
+    conduitPorts:
+      - { name: width, direction: out, width: 12 }
+      - { name: lines, direction: out, width: 12 }
+      - { name: valid, direction: out, width: 1 }
+      - { name: sof, direction: out, width: 1 }
+      - { name: eol, direction: out, width: 1 }
+      - { name: r, direction: out, width: 12 }
+      - { name: g, direction: out, width: 12 }
+      - { name: b, direction: out, width: 12 }
+      - { name: done, direction: out, width: 1 }
+  - name: graded
+    type: ipcraft:busif:conduit:1.0
+    mode: conduit
+    physicalPrefix: graded_
+    description: The improved pixels, from image_enhance
+    conduitPorts:
+      - { name: valid, direction: in, width: 1 }
+      - { name: sof, direction: in, width: 1 }
+      - { name: eol, direction: in, width: 1 }
+      - { name: r, direction: in, width: 12 }
+      - { name: g, direction: in, width: 12 }
+      - { name: b, direction: in, width: 12 }
+      - { name: done, direction: in, width: 1 }
+
+memoryMaps:
+  import: ../../ip/cam_frame_writer/cam_frame_writer.mm.yml
+
+fileSets:
+  - name: RTL_Sources
+    description: RTL Sources, packages first
+    files:
+      - { path: rtl/cam_pkg.sv, type: systemverilog, managed: false }
+      - { path: rtl/async_fifo.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_ram.sv, type: systemverilog, managed: false }
+      - { path: rtl/cam_ddr_in.sv, type: systemverilog, managed: false }
+      - { path: rtl/d5m_sampler.sv, type: systemverilog, managed: false }
+      - { path: rtl/d5m_capture.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_columns.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_window.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_demosaic.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_ccm.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_bin.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_stats.sv, type: systemverilog, managed: false }
+      - { path: rtl/isp_pack.sv, type: systemverilog, managed: false }
+      - { path: rtl/cam_pix.sv, type: systemverilog, managed: false }
+      - { path: rtl/cam_frame_writer.sv, type: systemverilog, managed: false }
+  - name: Simulation_Resources
+    description: Simulation Files
+    files:
+      - { path: tb/cam_ddr_in_sim.sv, type: systemverilog, managed: false }
+      - { path: tb/cam_frame_writer_sim.sv, type: systemverilog, managed: false }
