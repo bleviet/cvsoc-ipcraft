@@ -8,7 +8,7 @@
 #   QUARTUS_HOME         root of the local installation, empty with Docker
 #   QROOT                this repository as the tools see it: /work in Docker.
 #                        Use it inside QTOOL and SWTOOL, REPO_ROOT elsewhere.
-#   $(call QTOOL,cmd)    run a Quartus tool in <phase>/build/
+#   $(call QTOOL,cmd)    run a Quartus tool in <phase>/$(FPGA_BUILD)/
 #   $(call SWTOOL,cmd)   run a software tool in the tools container, in <phase>/
 #   $(call JTAG_RUN,cmd[,docker options])  run a command that uses the USB-Blaster
 #   QTOOL_GDB, SWTOOL_GDB  the same for a GDB client: with terminal and localhost
@@ -18,6 +18,11 @@
 # Targets: quartus-info, jtag-chain, board-link, usb-ready, usb-linux, usb-wsl, usb-windows
 
 REPO_ROOT ?= $(realpath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+
+# The language of the cores, see fpga.mk. Each has its own folder for the design,
+# so both can exist at the same time. Programs do not depend on it: build/app.
+HDL        ?= vhdl
+FPGA_BUILD := build$(if $(filter systemverilog,$(HDL)),-sv)
 
 QUARTUS_SUPPORTED ?= 23.1
 QUARTUS_DEFAULT   ?= 23.1
@@ -87,14 +92,14 @@ else
   QROOT := /work
 endif
 
-# ── QTOOL: run a Quartus toolchain command in <phase>/build/ ───────────────
+# ── QTOOL: run a Quartus toolchain command in $(FPGA_BUILD)/ ───────────────
 ifeq ($(QUARTUS_RUNNER),local)
   QUARTUS_PATH = $(QUARTUS_BIN):$(QUARTUS_HOME)/quartus/sopc_builder/bin:$(QUARTUS_HOME)/nios2eds/bin:$(QUARTUS_HOME)/nios2eds/sdk2/bin:$(QUARTUS_HOME)/nios2eds/bin/gnu/H-x86_64-pc-linux-gnu/bin:$(QUARTUS_HOME)/niosv/bin
   # Local: prepend the install's bin dirs to PATH and run directly.
   # PATH is exported so chained commands inside a single QTOOL call
   # (e.g. "all" recipes that run several quartus_sh steps) all see it.
-  QTOOL = mkdir -p $(REPO_ROOT)/$(PROJECT_NAME)/build && \
-          cd $(QROOT)/$(PROJECT_NAME)/build && \
+  QTOOL = mkdir -p $(REPO_ROOT)/$(PROJECT_NAME)/$(FPGA_BUILD) && \
+          cd $(QROOT)/$(PROJECT_NAME)/$(FPGA_BUILD) && \
           export PATH="$(QUARTUS_PATH):$$PATH" QUARTUS_ROOTDIR="$(QUARTUS_HOME)/quartus" \
                  SOPC_KIT_NIOS2="$(QUARTUS_HOME)/nios2eds" && \
           $(1)
@@ -109,11 +114,11 @@ else
   QTOOL = docker run --rm $(DOCKER_RUN_ARGS) -e HOME=/tmp --user $$(id -u):$$(id -g) \
           -v $(REPO_ROOT):/work \
           $(DOCKER_IMAGE) \
-          bash -c 'mkdir -p /work/$(PROJECT_NAME)/build && cd /work/$(PROJECT_NAME)/build && $(1)'
+          bash -c 'mkdir -p /work/$(PROJECT_NAME)/$(FPGA_BUILD) && cd /work/$(PROJECT_NAME)/$(FPGA_BUILD) && $(1)'
   QTOOL_GDB = docker run --rm $(DOCKER_TTY) $(DOCKER_RUN_ARGS) --user $$(id -u):$$(id -g) \
           --network host -e TERM -e HOME=/tmp -v $(REPO_ROOT):/work \
           $(DOCKER_IMAGE) \
-          bash -c 'mkdir -p /work/$(PROJECT_NAME)/build && cd /work/$(PROJECT_NAME)/build && $(1)'
+          bash -c 'mkdir -p /work/$(PROJECT_NAME)/$(FPGA_BUILD) && cd /work/$(PROJECT_NAME)/$(FPGA_BUILD) && $(1)'
 endif
 
 # ── SWTOOL: run a software tool in the tools container ────────────────────────

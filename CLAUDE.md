@@ -12,6 +12,9 @@ make test-ip                               # GHDL simulations; one core: make -C
 make test                                  # network phases on the PC
 make -C <phase> compile check_timing       # one FPGA design: 2 to 10 minutes
 make -C ip generate CORE=<core> [POLICY=adopt|overwrite]
+make -C <phase> compile HDL=systemverilog  # with the cores of ip_sv/, in build-sv/: 00, 01, 05, 07, 15, 18
+make -C ip_sv test [REFERENCE=1]           # SystemVerilog cores; 1: compare with VHDL at every clock edge
+make -C <phase> test-registers             # on the board: registers of the cores of 05, 07, 15
 make compare PHASE=15 [DIFF=1]             # a phase here and in ../cvsoc
 make -C 11_ethernet_hps_led debug-server   # a Linux program on the board for GDB (F5 in VS Code)
 make intellisense                          # .intellisense/ for VS Code: how each C file is compiled
@@ -29,7 +32,9 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 - Files that you write in a core folder must be in its `.ip.yml` with `managed: false`. Otherwise
   `make verify` reports them. Do not leave simulator output there.
 - A phase contains only what is special about it. Put shared things into `common/`.
-- Build output goes to `<phase>/build/` only.
+- Build output goes to `<phase>/build/` only, with `HDL=systemverilog` to `<phase>/build-sv/`.
+- `ip_sv/` has only RTL and `_hw.tcl`. Registers, drivers, documentation and tests are those of `ip/`. After a change of a
+  core or its registers, change and generate both, then `make -C ip_sv test REFERENCE=1`.
 - The workbench (`workbench/`, `docs-site/`) shows the tutorials with Run buttons. If you change a target
   or a file name, change `workbench/steps/<phase>.json` too. `<!-- run: id -->` in a README is the place
   of a step. A new Markdown file must be added to `docs-site/pages.mjs`, a new step to
@@ -58,6 +63,7 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
   brings its own (`make -C 18_gige_camera loader`).
 - `.keys/update.pem` signs updates (`common/make/firmware_update.mk`). Never commit or delete it: boards accept no other key.
 - `.keys/opcua/` has the CA that boards of phase 19 trust. The same rule.
+- Quartus finds a SystemVerilog module from VHDL only through a component declaration, not with `entity work.x`.
 - Not `AS` and `NAME` as variables of a Makefile: `make` has the assembler in `AS`, WSL the computer in `NAME`.
 - With a direct cable the board has a new random IPv6 address at every start, which WSL2 cannot reach. SSH only
   through `common/scripts/board-ssh.sh` (`BOARD=auto`).

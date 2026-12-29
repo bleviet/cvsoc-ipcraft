@@ -3,6 +3,7 @@
 #   make               compile the design, check the timing, build the program
 #   make program-sof   load the design into the FPGA
 #   make download-elf  load the program over JTAG and start it
+#   make test-registers  test the registers of the cores while the program runs; stops it
 #   make deploy-elf    copy the program to a board that runs Linux
 #   make gdb-server    debug: run this in one terminal ...
 #   make gdb           ... and this in a second one (gdb-tui: with source view)
@@ -12,6 +13,7 @@
 # or ddr3, which needs an SD card with U-Boot in the board. The sources are in
 # software/app/, the start-up code and helpers in common/software/hps/.
 
+HDL_CHOICE = vhdl systemverilog
 RUN_FROM  ?= ocram
 GDB_PORT  ?= 3333
 HPS_IP    ?= 192.168.1.100
@@ -21,7 +23,7 @@ ELF = build/app/$(APP).elf
 BIN = build/app/$(APP).bin
 
 .DEFAULT_GOAL := all
-.PHONY: all app download-elf deploy-elf gdb-server gdb gdb-tui compile-flags
+.PHONY: all app download-elf test-registers deploy-elf gdb-server gdb gdb-tui compile-flags
 
 include $(dir $(lastword $(MAKEFILE_LIST)))hps_system.mk
 
@@ -69,6 +71,9 @@ download-elf: usb-ready $(ELF)
 	  -c "resume $(LOAD_ADDRESS)" \
 	  -c "shutdown"
 	@echo "$(APP) is running."
+
+test-registers: usb-ready
+	@$(REPO_ROOT)/common/scripts/board_registers.py $(PHASE) $(HPS_OPENOCD)
 
 deploy-elf: $(ELF)
 	scp $(ELF) $(BIN) $(HPS_USER)@$(HPS_IP):/tmp/

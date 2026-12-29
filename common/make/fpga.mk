@@ -8,14 +8,22 @@
 #            and has only software of its own (optional)
 # and has project.tcl, which lists what goes into the Quartus project.
 # Everything that is generated goes to build/.
+#
+#   make ... HDL=systemverilog   use the SystemVerilog variants of the cores (ip_sv/)
+#                                and build in build-sv/; only phases with HDL_CHOICE
 
 PROJECT_NAME  = $(PHASE)
 REVISION_NAME = de10_nano
 HARDWARE     ?= .
-SOF           = $(HARDWARE)/build/$(REVISION_NAME).sof
-SOPCINFO      = $(HARDWARE)/build/$(SYSTEM).sopcinfo
+SOF           = $(HARDWARE)/$(FPGA_BUILD)/$(REVISION_NAME).sof
+SOPCINFO      = $(HARDWARE)/$(FPGA_BUILD)/$(SYSTEM).sopcinfo
 
 include $(dir $(lastword $(MAKEFILE_LIST)))quartus.mk
+
+HDL_CHOICE ?= vhdl
+ifeq ($(filter $(HDL),$(HDL_CHOICE)),)
+  $(error $(PHASE) cannot be built with HDL=$(HDL), only with: $(HDL_CHOICE))
+endif
 
 QSYS_LANG ?= VHDL
 COMMA     := ,
@@ -25,11 +33,13 @@ SPACE     := $(EMPTY) $(EMPTY)
 # Platform Designer finds a core by the _hw.tcl that IPCraft generates. Only the
 # cores in CORES are visible, so a phase cannot use one that it does not name.
 # The $ at the end stands for Altera's own components.
-CORE_PATHS  = $(foreach c,$(CORES),$(QROOT)/ip/$(c)/altera/*_hw.tcl)
+# A core without a SystemVerilog variant is used in VHDL.
+CORE_DIR    = $(if $(filter systemverilog,$(HDL)),$(if $(wildcard ../ip_sv/$(1)/),ip_sv,ip),ip)/$(1)
+CORE_PATHS  = $(foreach c,$(CORES),$(QROOT)/$(call CORE_DIR,$(c))/altera/*_hw.tcl)
 SEARCH_PATH = --search-path="$(subst $(SPACE),$(COMMA),$(strip $(CORE_PATHS))),$$"
 
-CORE_FILES   = $(foreach c,$(CORES),$(wildcard ../ip/$(c)/rtl/*.vhd ../ip/$(c)/altera/*_hw.tcl))
-SYSTEM_STAMP = $(if $(SYSTEM),build/$(SYSTEM).stamp)
+CORE_FILES   = $(foreach c,$(CORES),$(wildcard $(addprefix ../$(call CORE_DIR,$(c))/,rtl/*.vhd rtl/*.sv altera/*_hw.tcl)))
+SYSTEM_STAMP = $(if $(SYSTEM),$(FPGA_BUILD)/$(SYSTEM).stamp)
 
 .PHONY: system project compile check_timing rbf program-sof clean
 
@@ -67,7 +77,7 @@ project: $(SYSTEM_STAMP)
 # Without the license of a core Quartus writes no .sof, gives only a warning and
 # reports success.
 NO_SOF = echo "Error: Quartus wrote no $(REVISION_NAME).sof. A core in the design has no license:" >&2; \
-         grep -h "Unlicensed IP" build/*.asm.rpt >&2; \
+         grep -h "Unlicensed IP" $(FPGA_BUILD)/*.asm.rpt >&2; \
          echo "See docs/howto_install_the_tools.md, \"License for the Nios V\"." >&2
 
 COMPILE_FLOW ?= quartus_sh --flow compile $(PROJECT_NAME) -c $(REVISION_NAME)
@@ -83,7 +93,7 @@ endif
 
 # The design as Linux loads it into the FPGA. The switches of the DE10-Nano
 # (MSEL) are set for compressed files.
-RBF = build/$(REVISION_NAME).rbf
+RBF = $(FPGA_BUILD)/$(REVISION_NAME).rbf
 
 rbf: $(RBF)
 $(RBF): $(SOF)
@@ -95,4 +105,4 @@ program-sof: usb-ready $(SOF)
 	$(PROGRAM_RECIPE)
 
 clean:
-	rm -rf build
+	rm -rf $(FPGA_BUILD)

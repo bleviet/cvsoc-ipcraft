@@ -5,7 +5,7 @@
 #   make viewer                   show its images in the browser
 #   make verify-stream            check every pixel of the test patterns
 #                                 (both: BOARD=<ip> for the camera on the board)
-#   make compile check_timing     the FPGA design
+#   make compile check_timing     the FPGA design (HDL=systemverilog: with the cores of ip_sv/)
 #   make app-cross                build the programs for the board
 #
 # On a board that runs the image of 11_ethernet_hps_led or a later phase:
@@ -36,6 +36,7 @@
 PHASE  := 18_gige_camera
 CORES  := cam_frame_writer hdmi_preview temporal_denoise sensor_correction image_enhance
 SYSTEM := hps_system
+HDL_CHOICE = vhdl systemverilog
 
 include ../common/make/hps_system.mk
 include ../common/make/board-ssh.mk

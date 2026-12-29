@@ -34,6 +34,15 @@ end entity de10_nano_top;
 
 architecture rtl of de10_nano_top is
 
+  -- A component, not `entity work.x`: that finds only VHDL, not the core of ip_sv/.
+  component virtual_buttons is
+    port (
+      clk      : in    std_logic;
+      pin_n    : in    std_logic_vector(1 downto 0);
+      button_n : out   std_logic_vector(1 downto 0)
+    );
+  end component virtual_buttons;
+
   -- Generated from qsys/system.tcl. The HPS resets the cores, so there is no
   -- reset input.
   component hps_system is
@@ -65,7 +74,7 @@ architecture rtl of de10_nano_top is
 begin
 
   -- The buttons, which the workbench can also press over the USB-Blaster
-  virtual_buttons_inst : entity work.virtual_buttons
+  virtual_buttons_inst : component virtual_buttons
     port map (
       clk      => fpga_clk1_50,
       pin_n    => key,

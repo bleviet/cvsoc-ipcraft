@@ -65,6 +65,7 @@ through them: 14 and 15 belong to the bare-metal phases. 19 is not in cvsoc.
 - [The board](docs/reference_the_board.md): its parts and switches; [the board in the browser](docs/explanation_live_view.md)
 - [How debugging on Linux works](docs/explanation_linux_debugging.md): GDB, `gdbserver`, breakpoints and the way to the board
 - [The IP library](ip/README.md): the cores, and their generated register references
+- [The cores in SystemVerilog](ip_sv/README.md): build a phase with `HDL=systemverilog`
 - How to [install the tools](docs/howto_install_the_tools.md), [add an IP core](docs/howto_add_an_ip_core.md), [change the registers of a core](docs/howto_change_registers.md), [debug in VS Code](docs/howto_debug_in_vscode.md)
 
 ## License

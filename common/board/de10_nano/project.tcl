@@ -7,9 +7,10 @@
 #   add_pins      clock leds
 #   project_close
 #
-# The script runs in <phase>/build/.
+# The script runs in <phase>/build/, or with HDL=systemverilog in <phase>/build-sv/.
 
 set board_dir ../../common/board/de10_nano
+set systemverilog [string match *-sv [pwd]]
 
 # Create the project, overwriting the settings of an earlier run.
 proc board_project {name} {
@@ -24,8 +25,23 @@ proc board_project {name} {
 # Add the RTL of IPCraft cores that the top level instantiates itself.
 proc add_core {args} {
   foreach core $args {
-    set files [lsort [glob ../../ip/$core/rtl/*.vhd]]
-    foreach file $files { set_global_assignment -name VHDL_FILE $file }
+    if {$::systemverilog && [file exists ../../ip_sv/$core]} {
+      set files [lsort [glob ../../ip_sv/$core/rtl/*.sv]]
+      foreach file $files { set_global_assignment -name SYSTEMVERILOG_FILE $file }
+    } else {
+      set files [lsort [glob ../../ip/$core/rtl/*.vhd]]
+      foreach file $files { set_global_assignment -name VHDL_FILE $file }
+    }
+  }
+}
+
+# Add the top level that instantiates cores itself, without the ending: `entity work.x` finds
+# only VHDL, so there is a second one for the cores in SystemVerilog.
+proc add_top {name} {
+  if {$::systemverilog} {
+    set_global_assignment -name SYSTEMVERILOG_FILE $name.sv
+  } else {
+    set_global_assignment -name VHDL_FILE $name.vhd
   }
 }
 

@@ -6,6 +6,7 @@ This page explains how the repository is divided and why.
 
 ```text
  ip/<core>/          one core: YAML, VHDL, driver, tests. Knows no phase and no processor.
+ ip_sv/<core>/       the same core in SystemVerilog: only the RTL, the rest is that of ip/
       │
  common/             what phases share, as building blocks
       ├── board/     pins, clocks, Quartus project of the DE10-Nano
@@ -38,7 +39,9 @@ IPCraft generates the rest with a *scaffold pack*, a set of templates in
 - **`cvsoc-rtl`** is for VHDL that already has its registers. Only the component, the C header, the
   documentation and the symbol are generated, and a test compares the description with the VHDL.
 
-Both packs add two templates to those of IPCraft: the C header `sw/<core>_regs.h` and the
+- **`cvsoc-sv`** and **`cvsoc-sv-rtl`** are the same two for the SystemVerilog variants in [`ip_sv/`](../ip_sv/README.md).
+
+The first two packs add two templates to those of IPCraft: the C header `sw/<core>_regs.h` and the
 register reference `docs/<core>_registers.md`. Cores of the library `camera` also get `sw/<core>_genicam.xml`,
 with which the camera of phase 18 describes its registers to GigE Vision clients.
 
@@ -97,7 +100,9 @@ quartus.mk               find Quartus or its Docker image, USB-Blaster
     └── (directly)       13
 ```
 
-Everything that is built goes to `<phase>/build/`. If you delete that folder, only build time is
+With `HDL=systemverilog` a phase uses the cores of `ip_sv/`, and the design goes to `<phase>/build-sv/`.
+
+Everything else that is built goes to `<phase>/build/`. If you delete that folder, only build time is
 lost. (In 13 the development keys are in it, too.)
 
 Every change of a file in `common/board/` or `common/qsys/` makes all designs compile again, because
