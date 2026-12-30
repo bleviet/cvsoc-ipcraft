@@ -83,7 +83,7 @@ fileSets:
       - { path: rtl/defect_pixels.vhd, type: vhdl, managed: false }
       - { path: rtl/white_zones.vhd, type: vhdl, managed: false }
       - { path: rtl/sensor_correction_core.vhd, type: vhdl, managed: false }
-      - { path: rtl/sensor_correction.vhd, type: vhdl, managed: false }
+      - { path: rtl/sensor_correction.vhd, type: vhdl }
   - name: Simulation_Resources
     description: Simulation Files
     files:

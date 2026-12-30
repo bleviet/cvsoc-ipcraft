@@ -1,5 +1,5 @@
 name: "cvsoc"
-apiVersion: "^1.0"
+apiVersion: "^1.10"
 description: >
   The layout of every core in ip/: the layered IPCraft RTL, a C header with
   the register map for the firmware, and a Markdown register reference.

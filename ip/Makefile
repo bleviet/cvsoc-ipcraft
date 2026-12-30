@@ -7,6 +7,8 @@
 #                             (WAVES=1 or WAVES=ghw,vcd also writes waveforms to .sim/<core>/)
 #   make render   [CORE=name]  draw the symbol of each core to docs/images/
 #
+# IPCRAFT=<command> takes another IPCraft than the installed one, see README.md.
+#
 # `generate` stops when a register layout changed. Raise `version` in the .ip.yml
 # and record it with POLICY=adopt, or, before a release, use POLICY=overwrite.
 
@@ -17,9 +19,6 @@ SHELL := bash
 HDL_LANG ?= vhdl
 TESTS    ?= testing $(CORES)
 IPCRAFT  ?= ipcraft
-# The command line does not search the workspace for scaffold packs, so name the
-# folder of the pack that the .ip.yml of core $$c selects.
-PACK    := $(abspath ../.vscode/ipcraft/packs)/$$(sed -n 's/^scaffold_pack: *//p' $$c/$$c.ip.yml)
 VENV    := $(abspath ../.venv)
 POLICY  ?=
 
@@ -27,7 +26,7 @@ POLICY  ?=
 ALL_CORES := $(sort $(patsubst %/,%,$(dir $(wildcard */*.ip.yml))))
 CORES     := $(if $(CORE),$(CORE),$(ALL_CORES))
 
-FLAGS := --target quartus --lang $(HDL_LANG) --pack $(PACK)
+FLAGS := --target quartus --lang $(HDL_LANG)
 
 .PHONY: list generate verify test render
 

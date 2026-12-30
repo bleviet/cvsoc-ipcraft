@@ -42,15 +42,14 @@ The comment at the top of each `common/make/*.mk` and each phase `Makefile` list
 
 ## Traps
 
-- The `ipcraft` command does not find the scaffold packs of the workspace. Use `ip/Makefile`, which
-  passes `--pack`.
-- Platform Designer calls byte addresses `SYMBOLS`. IPCraft's own template writes `BYTES`, which is taken
-  for `WORDS` without a message: a master then uses 4 times the address. The packs here correct it
-  (`altera_hw_tcl.j2`), and `ip/testing/test_platform_designer.py` checks it. Simulation does not show it.
+- The scaffold packs need an IPCraft newer than 1.8.0; an older one stops with an error. `IPCRAFT=<command>` in
+  the `make` call takes another than the installed one (`ip/README.md`).
+- A bus master with several transactions on the way needs `maximumPendingReadTransactions` or
+  `maximumPendingWriteTransactions` under `interfaceProperties` in its `.ip.yml`. Otherwise read data can arrive
+  in the wrong order. Simulation does not show it.
 - Templates of IPCraft are Nunjucks, not Jinja2: `{% for x in list if … %}` takes the condition for the whole list,
   without a message. Write an `{% if %}` inside the loop.
-- IPCraft drops a conduit signal named `clk` or `reset` without a message.
-- IPCraft takes a register name that is a reserved word of VHDL (`SELECT`) without a message; GHDL rejects the file.
+- A field or register whose name is a reserved word (`SELECT`) has the suffix `_reg` in the HDL: `select_reg`.
 - IPCraft does not create a file that the `.ip.yml` lists as `managed: false`. Write it yourself.
 - Buildroot passes `CFLAGS` and `CPPFLAGS` on the make command line. Programs for Linux use
   `PROGRAM_CPPFLAGS` (`common/software/linux/program.mk`). `make app-cross` does not show such errors,

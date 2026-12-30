@@ -81,7 +81,6 @@ set_interface_property csr SVD_ADDRESS_GROUP ""
 # Type-specific properties
 set_interface_property csr addressUnits WORDS
 set_interface_property csr maximumPendingReadTransactions 0
-
 # Ports
 add_interface_port csr avs_address address Input 5
 add_interface_port csr avs_read read Input 1

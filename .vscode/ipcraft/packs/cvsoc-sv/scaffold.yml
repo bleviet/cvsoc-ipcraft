@@ -1,5 +1,5 @@
 name: "cvsoc-sv"
-apiVersion: "^1.0"
+apiVersion: "^1.10"
 description: >
   The SystemVerilog variant of a core, in ip_sv/. It has only the RTL and the
   Platform Designer component. Registers, C header, documentation and tests are

@@ -30,18 +30,23 @@ entity temporal_denoise is
     avs_writedata  : in  std_logic_vector(31 downto 0);
     avs_readdata   : out std_logic_vector(31 downto 0);
 
-    -- mem (MASTER)
-    avm_address    : out std_logic_vector(31 downto 0);
-    avm_read       : out std_logic;
-    avm_write      : out std_logic;
-    avm_byteenable : out std_logic_vector(7 downto 0);
-    avm_writedata  : out std_logic_vector(63 downto 0);
-    avm_readdata   : in  std_logic_vector(63 downto 0);
-    avm_readdatavalid : in  std_logic;
-    avm_writeresponsevalid : in  std_logic;
-    avm_waitrequest : in  std_logic;
-    avm_response   : in  std_logic_vector(1 downto 0);
-    avm_burstcount : out std_logic_vector(4 downto 0);
+    -- average_in (MASTER)
+    avr_address    : out std_logic_vector(31 downto 0);
+    avr_read       : out std_logic;
+    avr_readdata   : in  std_logic_vector(63 downto 0);
+    avr_readdatavalid : in  std_logic;
+    avr_waitrequest : in  std_logic;
+    avr_burstcount : out std_logic_vector(4 downto 0);
+
+    -- average_out (MASTER)
+    avw_address    : out std_logic_vector(31 downto 0);
+    avw_write      : out std_logic;
+    avw_byteenable : out std_logic_vector(7 downto 0);
+    avw_writedata  : out std_logic_vector(63 downto 0);
+    avw_writeresponsevalid : in  std_logic;
+    avw_waitrequest : in  std_logic;
+    avw_response   : in  std_logic_vector(1 downto 0);
+    avw_burstcount : out std_logic_vector(4 downto 0);
 
     -- raw (CONDUIT)
     raw_start      : in  std_logic;
@@ -98,21 +103,27 @@ begin
     port map (
       clk => clk,
       rst => rst,
+      pix_clk => pix_clk,
       regs_in  => regs_sw2hw,
       regs_out => regs_hw2sw,
 
-      -- mem
-      avm_address    => avm_address,
-      avm_read       => avm_read,
-      avm_write      => avm_write,
-      avm_byteenable => avm_byteenable,
-      avm_writedata  => avm_writedata,
-      avm_readdata   => avm_readdata,
-      avm_readdatavalid => avm_readdatavalid,
-      avm_writeresponsevalid => avm_writeresponsevalid,
-      avm_waitrequest => avm_waitrequest,
-      avm_response   => avm_response,
-      avm_burstcount => avm_burstcount,
+      -- average_in
+      avr_address    => avr_address,
+      avr_read       => avr_read,
+      avr_readdata   => avr_readdata,
+      avr_readdatavalid => avr_readdatavalid,
+      avr_waitrequest => avr_waitrequest,
+      avr_burstcount => avr_burstcount,
+
+      -- average_out
+      avw_address    => avw_address,
+      avw_write      => avw_write,
+      avw_byteenable => avw_byteenable,
+      avw_writedata  => avw_writedata,
+      avw_writeresponsevalid => avw_writeresponsevalid,
+      avw_waitrequest => avw_waitrequest,
+      avw_response   => avw_response,
+      avw_burstcount => avw_burstcount,
 
       -- raw
       raw_start      => raw_start,

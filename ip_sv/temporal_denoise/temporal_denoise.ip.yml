@@ -56,6 +56,7 @@ busInterfaces:
       address: 32
       burstcount: 5
       readdata: 64
+    interfaceProperties: { maximumPendingReadTransactions: 32 }
   - name: average_out
     type: ipcraft:busif:avalon_mm:1.0
     mode: master
@@ -69,6 +70,7 @@ busInterfaces:
       burstcount: 5
       writedata: 64
       byteenable: 8
+    interfaceProperties: { maximumPendingWriteTransactions: 32 }
   - name: raw
     type: ipcraft:busif:conduit:1.0
     mode: conduit
@@ -109,4 +111,4 @@ fileSets:
       - { path: rtl/denoise_filter.sv, type: systemverilog, managed: false }
       - { path: rtl/denoise_memory.sv, type: systemverilog, managed: false }
       - { path: rtl/temporal_denoise_core.sv, type: systemverilog, managed: false }
-      - { path: rtl/temporal_denoise.sv, type: systemverilog, managed: false }
+      - { path: rtl/temporal_denoise.sv, type: systemverilog }

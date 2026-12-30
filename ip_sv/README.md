@@ -22,11 +22,11 @@ make test-registers                     # tests the registers on the board
 
 The other phases stop with a message.
 
-IPCraft generates the package, the registers, the bus interface and the top level of nine cores. The logic is
-written by hand, and so are three complete cores: `cam_frame_writer`, `hdmi_preview` and `virtual_buttons`. For
-them IPCraft generates only the component (pack `cvsoc-sv-rtl`). The top level of the three cores with a second clock
-(`temporal_denoise`, `sensor_correction`, `image_enhance`) is written by hand as well: that of IPCraft does
-not pass `pix_clk` to the core.
+IPCraft generates the package, the registers, the bus interface and the top level of six cores: `led_controller`,
+`button_controller`, `ddr3_test_master`, `temporal_denoise`, `sensor_correction` and `image_enhance`. Only their logic
+is written by hand. The RTL of the other six is written by hand completely, and IPCraft generates only the
+component: `reset_generator`, `led_blinker` and `led_runner` have no registers, and `cam_frame_writer`,
+`hdmi_preview` and `virtual_buttons` use the pack `cvsoc-sv-rtl`.
 
 ## What is shared
 

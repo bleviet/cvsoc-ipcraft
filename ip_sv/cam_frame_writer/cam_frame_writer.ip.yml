@@ -63,6 +63,7 @@ busInterfaces:
       burstcount: 5
       writedata: 64
       byteenable: 8
+    interfaceProperties: { maximumPendingWriteTransactions: 32 }
   - name: pll
     type: ipcraft:busif:conduit:1.0
     mode: conduit

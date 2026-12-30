@@ -12,6 +12,6 @@ The HDL is compiled once by the ``sim_runner`` fixture in conftest.py.
 
 
 def test_basic_smoke(sim_runner):
-    """Verify the DUT clocks and resets cleanly for 20 cycles."""
+    """Run the basic smoke test."""
     sim_runner("test_basic_smoke")
 

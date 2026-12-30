@@ -83,4 +83,4 @@ fileSets:
       - { path: rtl/defect_pixels.sv, type: systemverilog, managed: false }
       - { path: rtl/white_zones.sv, type: systemverilog, managed: false }
       - { path: rtl/sensor_correction_core.sv, type: systemverilog, managed: false }
-      - { path: rtl/sensor_correction.sv, type: systemverilog, managed: false }
+      - { path: rtl/sensor_correction.sv, type: systemverilog }

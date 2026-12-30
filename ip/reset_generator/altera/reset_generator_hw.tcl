@@ -59,27 +59,12 @@ set_interface_property clk SVD_ADDRESS_GROUP ""
 add_interface_port clk clk clk Input 1
 
 # -----------------------------------------------------------------------------
-# Reset Interface
-# -----------------------------------------------------------------------------
-add_interface rst reset end
-set_interface_property rst associatedClock clk
-set_interface_property rst synchronousEdges DEASSERT
-set_interface_property rst ENABLED true
-set_interface_property rst EXPORT_OF ""
-set_interface_property rst PORT_NAME_MAP ""
-set_interface_property rst CMSIS_SVD_VARIABLES ""
-set_interface_property rst SVD_ADDRESS_GROUP ""
-
-add_interface_port rst rst reset Input 1
-
-# -----------------------------------------------------------------------------
 # Bus Interfaces (Generic)
 # -----------------------------------------------------------------------------
 
 # Conduit interface for user port: rst
 add_interface rst conduit end
 set_interface_property rst associatedClock clk
-set_interface_property rst associatedReset rst
 set_interface_property rst ENABLED true
 set_interface_property rst EXPORT_OF ""
 set_interface_property rst PORT_NAME_MAP ""

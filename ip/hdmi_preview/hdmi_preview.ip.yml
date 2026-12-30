@@ -61,6 +61,7 @@ busInterfaces:
       address: 32
       burstcount: 5
       readdata: 64
+    interfaceProperties: { maximumPendingReadTransactions: 32 }
   - name: frame
     type: ipcraft:busif:conduit:1.0
     mode: conduit
@@ -77,7 +78,7 @@ busInterfaces:
     mode: conduit
     physicalPrefix: hdmi_
     description: Pins of the ADV7513
-    # IPCraft leaves out a conduit signal named `clk`, hence the prefix tx_.
+    # IPCraft up to 1.8.0 left out a conduit signal named `clk`, hence the prefix tx_.
     conduitPorts:
       - { name: tx_clk, direction: out, width: 1 }
       - { name: tx_d, direction: out, width: 24 }

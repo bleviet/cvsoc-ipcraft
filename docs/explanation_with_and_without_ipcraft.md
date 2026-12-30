@@ -108,9 +108,9 @@ VHDL (`ip/testing/register_map.py`).
 - **Another tool.** To change a core you need IPCraft. To build the phases you do not: the generated files
   are in the repository.
 - **More files to read.** A small core becomes five VHDL files instead of one.
-- **Errors in a template are in every core.** The template of IPCraft for Platform Designer gave a bus
+- **Errors in a template are in every core.** The template of IPCraft for Platform Designer once gave a bus
   master four times the intended address, without a message from any tool, and the simulation did not show
-  it. Only the board did. The scaffold packs here correct it, and a test checks it.
+  it. Only the board did. It is corrected in IPCraft now, and a test here checks it.
 
 ## When it is worth it
 

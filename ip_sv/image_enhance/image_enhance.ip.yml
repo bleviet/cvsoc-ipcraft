@@ -87,4 +87,4 @@ fileSets:
       - { path: rtl/histograms.sv, type: systemverilog, managed: false }
       - { path: rtl/tile_means.sv, type: systemverilog, managed: false }
       - { path: rtl/image_enhance_core.sv, type: systemverilog, managed: false }
-      - { path: rtl/image_enhance.sv, type: systemverilog, managed: false }
+      - { path: rtl/image_enhance.sv, type: systemverilog }

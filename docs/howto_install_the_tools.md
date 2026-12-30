@@ -54,6 +54,9 @@ ipcraft --help
 make verify        # in the root folder: "up to date" for each core
 ```
 
+The cores need a version newer than 1.8.0. [The IP library](../ip/README.md#commands) shows how to use
+one that you built yourself.
+
 You can build every phase without IPCraft, because the generated files are in the
 repository.
 

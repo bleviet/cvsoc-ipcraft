@@ -96,7 +96,6 @@ set_interface_property csr SVD_ADDRESS_GROUP ""
 # Type-specific properties
 set_interface_property csr addressUnits WORDS
 set_interface_property csr maximumPendingReadTransactions 0
-
 # Ports
 add_interface_port csr avs_address address Input 4
 add_interface_port csr avs_read read Input 1
@@ -119,7 +118,6 @@ set_interface_property average_in SVD_ADDRESS_GROUP ""
 # Type-specific properties
 set_interface_property average_in addressUnits SYMBOLS
 set_interface_property average_in maximumPendingReadTransactions 32
-
 # Ports
 add_interface_port average_in avr_address address Output 32
 add_interface_port average_in avr_read read Output 1
@@ -141,9 +139,8 @@ set_interface_property average_out SVD_ADDRESS_GROUP ""
 
 # Type-specific properties
 set_interface_property average_out addressUnits SYMBOLS
-set_interface_property average_out maximumPendingReadTransactions 0
 set_interface_property average_out maximumPendingWriteTransactions 32
-
+set_interface_property average_out maximumPendingReadTransactions 0
 # Ports
 add_interface_port average_out avw_address address Output 32
 add_interface_port average_out avw_write write Output 1

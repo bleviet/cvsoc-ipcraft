@@ -87,7 +87,7 @@ fileSets:
       - { path: rtl/histograms.vhd, type: vhdl, managed: false }
       - { path: rtl/tile_means.vhd, type: vhdl, managed: false }
       - { path: rtl/image_enhance_core.vhd, type: vhdl, managed: false }
-      - { path: rtl/image_enhance.vhd, type: vhdl, managed: false }
+      - { path: rtl/image_enhance.vhd, type: vhdl }
   - name: Simulation_Resources
     description: Simulation Files
     files:

@@ -47,6 +47,13 @@ make test CORE=led_controller WAVES=1      # with waveforms, in .sim/led_control
 make render                                # symbols, in ../docs/images/
 ```
 
+`generate` and `verify` need an IPCraft newer than 1.8.0; an older one stops with an error. `IPCRAFT=` takes another
+one than the installed command, for example one that you built from its repository:
+
+```bash
+make verify IPCRAFT="node $HOME/.cache/ipcraft-main/dist/cli.js"
+```
+
 `testing/` has the helpers of the tests: a bus master that knows the register names, a memory model, and
 the comparison of a memory map with hand-written VHDL and with the GenICam description.
 

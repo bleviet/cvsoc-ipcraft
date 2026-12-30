@@ -108,7 +108,6 @@ set_interface_property csr SVD_ADDRESS_GROUP ""
 # Type-specific properties
 set_interface_property csr addressUnits WORDS
 set_interface_property csr maximumPendingReadTransactions 0
-
 # Ports
 add_interface_port csr avs_address address Input 6
 add_interface_port csr avs_read read Input 1
@@ -129,9 +128,8 @@ set_interface_property mem SVD_ADDRESS_GROUP ""
 
 # Type-specific properties
 set_interface_property mem addressUnits SYMBOLS
-set_interface_property mem maximumPendingReadTransactions 0
 set_interface_property mem maximumPendingWriteTransactions 32
-
+set_interface_property mem maximumPendingReadTransactions 0
 # Ports
 add_interface_port mem avm_address address Output 32
 add_interface_port mem avm_write write Output 1
